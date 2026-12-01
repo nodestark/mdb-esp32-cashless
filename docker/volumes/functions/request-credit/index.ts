@@ -3,8 +3,6 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { decodeBase64, encodeBase64 } from 'jsr:@std/encoding/base64'
 import { verifyBlePayload, tagBlePayload } from '../_shared/vmflow-payload.ts';
 
-const BLE_FRESHNESS_SEC = 60;
-
 function toScaleFactor(p: number, x: number, y: number): number {
   return p / x / Math.pow(10, -y);
 }
@@ -49,12 +47,10 @@ Deno.serve(async (req) => {
             throw new Error("Invalid signature");
         }
 
-        // Same freshness window as the firmware (BLE_FRESHNESS_SEC): a captured
-        // vend request cannot be turned into a new approval later.
-        const ts = view.getUint32(7);
-        if (Math.abs(Math.floor(Date.now() / 1000) - ts) > BLE_FRESHNESS_SEC) {
-            throw new Error("Expired payload");
-        }
+        // No freshness check here: the device may be offline with its clock never
+        // synced (it counts from boot), and the approval echoes the device's own ts,
+        // so the firmware enforces the window against its own clock. A replayed
+        // request only produces another sale for the sender.
 
         const itemPrice = view.getUint32(1);
         const itemNumber = view.getUint16(5);
