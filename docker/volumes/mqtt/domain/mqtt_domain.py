@@ -3,6 +3,9 @@
 
 import os
 import re
+import logging
+import threading
+from collections import Counter
 import hmac
 import hashlib
 import paho.mqtt.client as mqtt
@@ -19,6 +22,31 @@ FRESHNESS_SEC = 3600
 
 # How long after a remote credit the device's vend_success may still claim that sale.
 VEND_MATCH_SEC = 900
+
+# Hourly counters "<event>.<outcome>", logged as one summary line.
+STATS_EVERY_SEC = 3600
+stats = Counter()
+_stats_lock = threading.Lock()
+
+logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s",
+                    datefmt="%Y-%m-%dT%H:%M:%S%z", level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("domain")
+
+
+def count(key: str):
+    with _stats_lock:
+        stats[key] += 1
+
+
+def stats_loop():
+    while True:
+        time.sleep(STATS_EVERY_SEC)
+        with _stats_lock:
+            snap = dict(sorted(stats.items()))
+            stats.clear()
+        log.info("stats %s", " ".join(f"{k}={v}" for k, v in snap.items()) or "idle")
+
 
 _seen_sigs = {}
 
@@ -39,37 +67,53 @@ def verify_signed_line(passkey: str, line: str, tag: str = ""):
     was not seen before, else None (reason is logged)."""
     idx = line.rfind(":")
     if idx < 0:
-        print(f" [{tag}] rejected: malformed {line!r}")
-        return None
+        return _reject(tag, "malformed", line)
     msg, sig = line[:idx], line[idx + 1:]
 
     calc = hmac.new(passkey.encode(), msg.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(calc, sig):
-        print(f" [{tag}] rejected: bad HMAC {line!r}")
-        return None
+        return _reject(tag, "bad_hmac", line)
 
     fields = msg.split(":")
     if len(fields) < 2:
-        print(f" [{tag}] rejected: malformed {line!r}")
-        return None
+        return _reject(tag, "malformed", line)
 
     try:
         ts = int(fields[-1])
     except ValueError:
-        print(f" [{tag}] rejected: bad ts {line!r}")
-        return None
+        return _reject(tag, "bad_ts", line)
     dt = int(time.time()) - ts
     if abs(dt) > FRESHNESS_SEC:
-        print(f" [{tag}] rejected: stale ts (dt={dt}s) {line!r}")
-        return None
+        return _reject(tag, "stale", line, f"dt={dt}s")
     if dt > 10:
-        print(f" [{tag}] late delivery accepted (dt={dt}s)")
+        count(f"{tag.split('/')[1]}.late")
 
     if _seen_before(sig):
-        print(f" [{tag}] rejected: duplicate {line!r}")
+        # QoS1 redelivery after a reconnect: expected, counted only.
+        count(f"{tag.split('/')[1]}.duplicate")
         return None
 
     return fields[:-1]
+
+
+def _reject(tag: str, reason: str, line: str, extra: str = ""):
+    count(f"{tag.split('/')[1]}.{reason}")
+    log.warning("[%s] rejected %s %s %s", tag, reason, extra, _short(line))
+    return None
+
+
+def _short(line: str) -> str:
+    # Drop the HMAC: it is noise in the log and the fields are enough to trace.
+    return repr(line.rsplit(":", 1)[0][:80])
+
+
+def get_embedded(domain_id: int, cols: str, tag: str):
+    res = supabase.table("embedded").select(cols).eq("subdomain", domain_id).execute()
+    if not res.data:
+        count(f"{tag.split('/')[1]}.unknown_device")
+        log.warning("[%s] unknown subdomain", tag)
+        return None
+    return res.data[0]
 
 role_key = os.environ.get('SERVICE_ROLE_KEY')
 
@@ -87,18 +131,30 @@ def from_scale_factor(p: float, x: float, y: float) -> float:
 
 def on_connect(client, userdata, flags, rc):
     if rc == 0:
-        print(" Connected to broker!")
+        log.info("connected to broker")
         client.subscribe("domain.vmflow.xyz/+/#")
     else:
-        print(f" Connection failed. Code: {rc}")
+        log.error("broker connection failed rc=%s", rc)
+
+
+def on_disconnect(client, userdata, rc):
+    log.warning("disconnected from broker rc=%s", rc)
 
 
 def on_message(client, userdata, msg):
     try:
+        handle_message(msg)
+    except Exception:
+        count("error")
+        log.exception("unhandled error topic=%s payload=%r", msg.topic, msg.payload[:80])
+
+
+def handle_message(msg):
         match = re.match(r"^domain.vmflow.xyz/(\d+)/(sale|status|paxcounter|vend_fail|vend_success)$", msg.topic)
         if match:
             domain_id = int(match.group(1))
             event_type = match.group(2)
+            tag = f"{domain_id}/{event_type}"
 
             if event_type == "status":
                 raw = msg.payload.decode('utf-8', errors='ignore')
@@ -109,10 +165,9 @@ def on_message(client, userdata, msg):
                 reset_reason = float(parts[1]) if len(parts) > 1 and parts[1] else None
                 firmware_version = parts[2].strip() if len(parts) > 2 and parts[2].strip() else None
 
-                res = supabase.table("embedded").select("id, machine_id, status").eq("subdomain", domain_id).execute()
-                if not res.data:
+                embedded_s = get_embedded(domain_id, "id, machine_id, status", tag)
+                if not embedded_s:
                     return
-                embedded_s = res.data[0]
                 current_status = embedded_s["status"]
 
                 update = {
@@ -124,7 +179,9 @@ def on_message(client, userdata, msg):
 
                 supabase.table("embedded").update(update).eq("subdomain", domain_id).execute()
 
+                count(f"status.{new_status}")
                 if new_status != current_status:
+                    log.info("[%s] %s -> %s reset=%s fw=%s", tag, current_status, new_status, reset_reason, firmware_version)
                     supabase.table("metrics").insert([{
                         "embedded_id": embedded_s["id"],
                         "machine_id":  embedded_s["machine_id"],
@@ -136,12 +193,14 @@ def on_message(client, userdata, msg):
             line = msg.payload.decode('utf-8', errors='ignore')
 
             if event_type == "paxcounter":
-                res = supabase.table("embedded").select("passkey, subdomain, id, machine_id").eq("subdomain", domain_id).execute()
-                embedded = res.data[0]
+                embedded = get_embedded(domain_id, "passkey, subdomain, id, machine_id", tag)
+                if not embedded:
+                    return
 
-                fields = verify_signed_line(embedded["passkey"], line, f"{domain_id}/paxcounter")
+                fields = verify_signed_line(embedded["passkey"], line, tag)
                 if fields and len(fields) == 1:
                     pax_counter = int(fields[0])
+                    count("paxcounter.ok")
 
                     supabase.table("metrics").insert([{"embedded_id": embedded["id"],
                                                      "machine_id": embedded["machine_id"],
@@ -149,13 +208,16 @@ def on_message(client, userdata, msg):
                                                      "value": pax_counter}]).execute()
 
             if event_type == "sale":
-                res = supabase.table("embedded").select("passkey,subdomain,id,owner_id,machine_id").eq("subdomain", domain_id).execute()
-                embedded = res.data[0]
+                embedded = get_embedded(domain_id, "passkey,subdomain,id,owner_id,machine_id", tag)
+                if not embedded:
+                    return
 
-                fields = verify_signed_line(embedded["passkey"], line, f"{domain_id}/sale")
+                fields = verify_signed_line(embedded["passkey"], line, tag)
                 if fields and len(fields) == 2:
                     item_price = int(fields[0])
                     item_number = int(fields[1])
+                    count("sale.ok")
+                    log.info("[%s] cash sale price=%s item=%s", tag, item_price, item_number)
 
                     supabase.table("sales").insert([{"owner_id":   embedded["owner_id"],
                                                      "embedded_id": embedded["id"],
@@ -171,12 +233,11 @@ def on_message(client, userdata, msg):
             # row; without it (v1.3.7, legacy credits) fall back to the latest
             # pending remote-credit sale of the device.
             if event_type == "vend_success":
-                res = supabase.table("embedded").select("passkey, id").eq("subdomain", domain_id).execute()
-                if not res.data:
+                embedded = get_embedded(domain_id, "passkey, id", tag)
+                if not embedded:
                     return
-                embedded = res.data[0]
 
-                fields = verify_signed_line(embedded["passkey"], line, f"{domain_id}/vend_success")
+                fields = verify_signed_line(embedded["passkey"], line, tag)
                 if fields and len(fields) in (2, 3):
                     item_number = int(fields[1])
 
@@ -186,7 +247,11 @@ def on_message(client, userdata, msg):
                             .eq("seq", int(fields[2])).eq("embedded_id", embedded["id"]) \
                             .in_("status", ["pending", "failed"]).execute()
                         if not updated.data:
-                            print(f" [{domain_id}/vend_success] no pending sale seq={fields[2]}")
+                            count("vend_success.no_match")
+                            log.warning("[%s] no pending sale seq=%s item=%s", tag, fields[2], item_number)
+                        else:
+                            count("vend_success.ok")
+                            log.info("[%s] seq=%s item=%s", tag, fields[2], item_number)
                         return
 
                     ts = int(line.split(":")[2])
@@ -197,19 +262,21 @@ def on_message(client, userdata, msg):
                         .eq("status", "pending").gte("created_at", since) \
                         .order("created_at", desc=True).limit(1).execute()
                     if not sale.data:
-                        print(f" [{domain_id}/vend_success] no pending remote-credit sale for item {item_number}")
+                        count("vend_success.no_match")
+                        log.warning("[%s] no pending remote-credit sale for item %s (legacy, no seq)", tag, item_number)
                         return
+                    count("vend_success.ok")
+                    log.info("[%s] legacy match item=%s", tag, item_number)
 
                     supabase.table("sales").update({"item_number": item_number, "status": "success"}) \
                         .eq("id", sale.data[0]["id"]).eq("status", "pending").execute()
 
             if event_type == "vend_fail":
-                res = supabase.table("embedded").select("passkey, id, machine_id").eq("subdomain", domain_id).execute()
-                if not res.data:
+                embedded = get_embedded(domain_id, "passkey, id, machine_id", tag)
+                if not embedded:
                     return
-                embedded = res.data[0]
 
-                fields = verify_signed_line(embedded["passkey"], line, f"{domain_id}/vend_fail")
+                fields = verify_signed_line(embedded["passkey"], line, tag)
                 if not fields:
                     return
                 if len(fields) == 1:
@@ -221,7 +288,7 @@ def on_message(client, userdata, msg):
                     parts = fields
                     vf_price = from_scale_factor(int(parts[0]), 1, 2)
                 if len(parts) not in (2, 3):
-                    print(f" [{domain_id}/vend_fail] rejected: malformed {line!r}")
+                    _reject(tag, "malformed", line)
                     return
 
                 vf_item = int(parts[1])
@@ -234,21 +301,23 @@ def on_message(client, userdata, msg):
                         .eq("seq", payload["seq"]).eq("embedded_id", embedded["id"]) \
                         .eq("status", "pending").execute()
 
+                count("vend_fail.ok")
+                log.info("[%s] %s", tag, payload)
                 supabase.table("metrics").insert([{
                     "embedded_id": embedded["id"],
                     "machine_id":  embedded["machine_id"],
                     "name":        "vend_fail",
                     "payload":     payload
                 }]).execute()
-    except Exception as e:
-        print(f"An unexpected error occurred: {e}")
 
 client = mqtt.Client()
 
 client.on_connect = on_connect
+client.on_disconnect = on_disconnect
 client.on_message = on_message
 
 mqttHost = os.environ.get('MQTT_HOST')
-print(mqttHost)
+log.info("starting, broker=%s", mqttHost)
+threading.Thread(target=stats_loop, daemon=True).start()
 client.connect(mqttHost, 1883, keepalive=60)
 client.loop_forever()
