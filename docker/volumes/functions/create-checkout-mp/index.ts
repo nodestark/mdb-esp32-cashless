@@ -68,8 +68,11 @@ Deno.serve(async (req) => {
     const pref = await prefRes.json()
     if (!prefRes.ok) throw new Error(`ML preference error: ${pref.message}`)
 
+    const isTest = cred.value.startsWith('TEST-')
+    const checkoutUrl = isTest ? pref.sandbox_init_point : pref.init_point
+
     return new Response(
-      JSON.stringify({ url: pref.init_point }),
+      JSON.stringify({ url: checkoutUrl }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     )
   } catch (err) {
