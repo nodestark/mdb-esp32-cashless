@@ -93,7 +93,7 @@ Envelope: `<cmd>:<args>:<ts>:<hmac>` — HMAC-SHA256 signed with the device pass
 ./tools/rpc.sh -s 51 -k <passkey> -a 1.50 credit
 
 # Trigger OTA
-./tools/rpc.sh -s 51 -k <passkey> -a v1.3.6 ota
+./tools/rpc.sh -s 51 -k <passkey> -a firmware-v1.3.12 ota
 
 # Fire and wait for reply
 ./tools/rpc.sh -s 51 -k <passkey> -w info

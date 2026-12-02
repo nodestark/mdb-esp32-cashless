@@ -609,17 +609,21 @@ void mdb_cashless_task(void *pvParameters) {
  *   (never empty): commands without an argument send "-" as a sentinel. Commands:
  *     dex:-            trigger an on-demand DEX/telemetry read
  *     info:-           publish device snapshot JSON on .../rpc/info
- *     credit:<amount>  grant credit (amount scaled to 1/100 units)
+ *     credit:<amount>[,<seq>]  grant credit (amount scaled to 1/100 units); <seq> =
+ *                      sales.seq, echoed in vend_success / vend_fail
  *     oos:-            send MDB "command out of sequence" to the VMC
  *     echo:-           reply <ts> on .../rpc/echo (liveness + RTT probe)
  *     buzzer:-         1s beep
  *     restart:-        ack on .../rpc/restart, then reboot
- *     ota:<tag>        pull app image from GitHub release (ota:- = latest, or pinned tag)
+ *     ota:<tag>        pull app image from GitHub release (ota:- = latest, or a tag like firmware-v1.3.12)
  *                      over HTTPS; progress on .../rpc/ota, then reboot
  *
  * Outbound — signed text "<fields>:<ts>:<hmac_hex>":
- *     sale  "<price>:<item>:<ts>:<hmac>"  on  .../sale
- *     pax   "<count>:<ts>:<hmac>"         on  .../paxcounter
+ *     sale          "<price>:<item>:<ts>:<hmac>"          on  .../sale
+ *     vend_success  "<price>:<item>[:<seq>]:<ts>:<hmac>"  on  .../vend_success
+ *     vend_fail     "<price>:<item>[:<seq>]:<ts>:<hmac>"  on  .../vend_fail
+ *     pax           "<count>:<ts>:<hmac>"                 on  .../paxcounter
+ *   Unsigned, retained: .../status "online,<reset_reason>,<version>" / "offline" (LWT)
  *
  * BLE wire payload (phone app) — 19 bytes:
  *   [0] CMD | [1-4] PRICE u32 | [5-6] ITEM u16 | [7-10] TIME u32 |

@@ -14,7 +14,7 @@
 #   ./rpc.sh -s 51 -k af6c51a556fd71b345 dex
 #   ./rpc.sh -s 51 -k <key> -a 100 credit     # -a: command parameter (<args>)
 #   ./rpc.sh -s 51 -k <key> -w info           # -w: also wait for the reply
-#   ./rpc.sh -s 51 -k <key> -a v1.3.6 ota    # OTA to pinned tag
+#   ./rpc.sh -s 51 -k <key> -a firmware-v1.3.12 ota  # OTA to pinned release tag
 #
 # Commands: dex info oos buzzer echo restart credit ota
 #

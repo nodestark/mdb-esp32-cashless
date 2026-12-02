@@ -45,7 +45,8 @@ cd android
 
 ## Stack
 
-- **UI**: Jetpack Compose
+- **Language**: Java 11
+- **UI**: Android Views (XML layouts, Fragments, RecyclerView, Material Components)
 - **Networking**: OkHttp
 - **Bluetooth**: RxAndroidBLE
 - **Backend**: Supabase + MQTT

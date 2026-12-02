@@ -4,7 +4,7 @@
 > Two control planes: **MQTT RPC** (real-time, signed, device-direct) and **Supabase REST** (data, credits, telemetry history).
 
 Each device is identified by its `<subdomain>` (e.g. `51`) and holds a per-device
-`passkey` used for both credit XOR encoding and RPC HMAC signing.
+`passkey` used to sign (HMAC-SHA256) RPC commands, device messages and BLE payloads.
 
 ---
 
@@ -15,15 +15,15 @@ not a session — every message is self-contained and expires fast.
 
 **Envelope**
 ```
-<cmd>:<ts>:<hmac>
+<cmd>:<args>:<ts>:<hmac>
 ```
 - `cmd`  — one of the commands below
+- `args` — command argument; **never empty**: commands without one send `-` (e.g. `info:-:<ts>:<hmac>`)
 - `ts`   — UTC epoch seconds (`date +%s`)
-- `hmac` — `HMAC-SHA256(passkey, "<cmd>:<ts>")`, lowercase hex
+- `hmac` — `HMAC-SHA256(passkey, "<cmd>:<args>:<ts>")`, lowercase hex (everything before the last colon)
 
-Commands that take arguments (e.g. `credit`) extend the envelope to
-`<cmd>:<args>:<ts>:<hmac>`; the HMAC then covers everything before the last colon.
 Multiple arguments are comma-separated inside `<args>` (`:` delimits only the envelope).
+A message without `<args>` is rejected as malformed.
 
 **Freshness:** device accepts only if `|now - ts| <= 10s`. Sign at send time; do not cache signatures.
 
@@ -42,7 +42,7 @@ Broker host: `mqtt.vmflow.xyz`. (`<subdomain>.vmflow.xyz` is the **topic prefix*
 | `info`    | Publish device snapshot JSON (see schema) | `.../rpc/info` |
 | `credit`  | Grant credit. Envelope `credit:<amount>[,<seq>]:<ts>:<hmac>`, `<amount>` in 1/100 units (cents); optional `<seq>` = `sales.seq` of the pending sale, echoed back in `vend_success`/`vend_fail` (a seq not above the last accepted one is rejected) | `.../rpc/credit` (`ok`) |
 | `echo`    | Liveness / RTT probe — replies with the request `ts` | `.../rpc/echo` |
-| `ota`     | OTA update. Envelope `ota:<tag>:<ts>:<hmac>`, omit `<tag>` for latest | `.../rpc/confirm` |
+| `ota`     | OTA update. Envelope `ota:<tag>:<ts>:<hmac>`, `<tag>` = GitHub release tag (e.g. `firmware-v1.3.12`), `-` for latest | `.../rpc/confirm` |
 | `dex`     | Trigger EVA-DTS DEX/DDCMP telemetry pull from the VMC | `.../rpc/confirm` |
 | `oos`     | Send MDB "command out of sequence" to the VMC | `.../rpc/confirm` |
 | `buzzer`  | 1s beep (physical locate) | `.../rpc/confirm` |
@@ -72,10 +72,10 @@ SUB=51 PASSKEY=<passkey> ./examples/tools/rpc.sh info
 
 **Raw equivalent** (no helper)
 ```bash
-SUB=51; PASSKEY=<passkey>; CMD=info
+SUB=51; PASSKEY=<passkey>; CMD=info; ARGS=-
 TS=$(date +%s)
-SIG=$(printf '%s' "$CMD:$TS" | openssl dgst -sha256 -hmac "$PASSKEY" -hex | awk '{print $NF}')
-mosquitto_pub -h mqtt.vmflow.xyz -t "$SUB.vmflow.xyz/rpc" -m "$CMD:$TS:$SIG" -q 1
+SIG=$(printf '%s' "$CMD:$ARGS:$TS" | openssl dgst -sha256 -hmac "$PASSKEY" -hex | awk '{print $NF}')
+mosquitto_pub -h mqtt.vmflow.xyz -t "$SUB.vmflow.xyz/rpc" -m "$CMD:$ARGS:$TS:$SIG" -q 1
 ```
 
 ---
@@ -100,7 +100,9 @@ curl -X POST 'https://supabase.vmflow.xyz/auth/v1/token?grant_type=password' \
 **Endpoints**
 | Action | Method | Path |
 |--------|--------|------|
-| Send credit to a machine (signs a `credit` RPC over MQTT) | POST | `/functions/v1/send-credit` — body `{"subdomain":51,"amount":1.50}` |
+| Send credit to a machine (signs a `credit` RPC over MQTT) | POST | `/functions/v1/send-credit` — body `{"subdomain":51,"amount":1.50}` → `200 {"status","sales_id"}`; `409` device offline (no sale recorded), `404` unknown device, `401` bad token |
+| Approve a BLE vend request (phone app relays the device payload) | POST | `/functions/v1/request-credit` — body `{"subdomain":51,"payload":"<base64 19 bytes>"}` → `{"payload","sales_id"}` |
+| Pay with x402 (no account needed) | POST | `/functions/v1/x402-vend` — see README |
 | List sales      | GET | `/rest/v1/sales` |
 | List devices    | GET | `/rest/v1/embedded` |
 | PAX foot-traffic | GET | `/rest/v1/metrics?name=eq.paxcounter` |
@@ -119,6 +121,6 @@ All `/rest/v1/*` calls take `apikey` + `Authorization: Bearer <token>`.
 - **Reconcile sales:** `/rest/v1/sales` vs the device's `last_sale_*` from `info`.
 
 ## Notes
-- Secrets: `passkey` per device (RPC HMAC + credit XOR). Never log or commit it.
+- Secrets: `passkey` per device (HMAC signing). Never log or commit it.
 - Repo: <https://github.com/nodestark/mdb-esp32-cashless>
 - Firmware RPC handler: `mdb-slave-esp32s3/main/mdb-slave-esp32s3.c`

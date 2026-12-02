@@ -54,8 +54,7 @@ read https://raw.githubusercontent.com/nodestark/mdb-esp32-cashless/main/AGENTS.
 👉 Advanced (for development): ESP-IDF
 
 ```bash
-# Clone the repository (with submodules — pulls in the VMC project)
-git clone --recurse-submodules https://github.com/nodestark/mdb-esp32-cashless
+git clone https://github.com/nodestark/mdb-esp32-cashless
 cd mdb-esp32-cashless/mdb-slave-esp32s3
 
 idf.py flash monitor
@@ -99,6 +98,8 @@ curl -X POST 'https://supabase.vmflow.xyz/functions/v1/send-credit' \
 -H "Content-Type: application/json" \
 -d '{ "subdomain":51,"amount":1.50 }'
 ```
+
+Returns `200 {"status":"online","sales_id":"…"}`. If the device is offline it returns `409 Device offline` and no sale is recorded — use Bluetooth (Android app) instead.
 
 ### 💸 Pay with x402 (crypto / AI agents)
 

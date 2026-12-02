@@ -25,28 +25,30 @@ The device tries Wi-Fi and the SIM7080G modem for an uplink; whichever comes up 
 
 ## Agent / RPC interfaces
 
-All MQTT messages are signed: `"<cmd>[:<args>]:<ts>:<hmac_hex>"`, where `hmac = HMAC-SHA256(passkey, everything-before-the-last-colon)` and `<ts>` is Unix seconds, accepted only inside the freshness window.
+All MQTT messages are signed: `"<cmd>:<args>:<ts>:<hmac_hex>"` (`<args>` is `-` when the command has none), where `hmac = HMAC-SHA256(passkey, everything-before-the-last-colon)` and `<ts>` is Unix seconds, accepted only inside the freshness window.
 
 **Inbound** — topic `<sub>.vmflow.xyz/rpc`:
 
 | Command | Action |
 |---------|--------|
-| `dex` | trigger an on-demand DEX/telemetry read |
-| `info` | publish device snapshot JSON on `.../rpc/info` |
-| `credit:<amount>` | grant credit (amount scaled to 1/100 units) |
-| `oos` | send MDB "command out of sequence" to the VMC |
-| `echo` | reply `<ts>` on `.../rpc/echo` (liveness + RTT probe) |
-| `buzzer` | 1 s beep |
-| `restart` | ack on `.../rpc/restart`, then reboot |
-| `ota[:<tag>]` | pull app image from a GitHub release (latest, or pinned tag), then reboot |
+| `dex:-` | trigger an on-demand DEX/telemetry read |
+| `info:-` | publish device snapshot JSON on `.../rpc/info` |
+| `credit:<amount>[,<seq>]` | grant credit (amount scaled to 1/100 units); `<seq>` = `sales.seq`, echoed in `vend_success`/`vend_fail` |
+| `oos:-` | send MDB "command out of sequence" to the VMC |
+| `echo:-` | reply `<ts>` on `.../rpc/echo` (liveness + RTT probe) |
+| `buzzer:-` | 1 s beep |
+| `restart:-` | ack on `.../rpc/restart`, then reboot |
+| `ota:<tag>` | pull app image from a GitHub release (`ota:-` = latest, or a tag like `firmware-v1.3.12`), then reboot |
 
 **Outbound** — signed `"<fields>:<ts>:<hmac_hex>"`:
 
 | Topic | Payload |
 |-------|---------|
-| `.../sale` | `<price>:<item>:<ts>:<hmac>` |
-| `.../paxcounter` | `<count>:<ts>:<hmac>` |
-| `.../status` | retained `online` / `offline` (LWT) |
+| `.../sale` | `<price>:<item>:<ts>:<hmac>` (cash sale) |
+| `.../vend_success` | `<price>:<item>[:<seq>]:<ts>:<hmac>` (remote-credit vend done) |
+| `.../vend_fail` | `<price>:<item>[:<seq>]:<ts>:<hmac>` (remote-credit vend failed) |
+| `.../paxcounter` | `<count>:<ts>:<hmac>` (hourly, only when count > 0) |
+| `.../status` | retained, unsigned: `online,<reset_reason>,<fw version>` on connect; `offline` (LWT) |
 
 **BLE wire payload (phone app)** — 19 bytes:
 
