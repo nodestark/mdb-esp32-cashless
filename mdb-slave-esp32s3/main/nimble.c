@@ -48,7 +48,7 @@ char characteristic_received_value[500];
 
 // Callback externo
 void (*ble_event_report_handler)(char*);
-void (*ble_pax_report_handler)(int devices_count);
+void (*ble_pax_report_handler)(uint16_t devices_count);
 int gatt_svr_init(void);
 void gatt_svr_register_cb(struct ble_gatt_register_ctxt *ctxt, void *arg);
 
@@ -302,17 +302,6 @@ static int ble_scan_event_cb(struct ble_gap_event *event, void *arg) {
             ble_device_list_add(&ble_device_list, event->disc.addr.val);
         }
 
-        time_t now = time(NULL);
-        if((now - ble_device_list.count_begin_time /*elapsed*/) > PAX_REPORT_INTERVAL_SEC){
-
-            if(ble_device_list.count > 0){
-                ble_pax_report_handler(ble_device_list.count);
-            }
-
-            memset(&ble_device_list, 0, sizeof(ble_device_list));
-            ble_device_list.count_begin_time = time(NULL);
-        }
-
     break;
 
     case BLE_GAP_EVENT_DISC_COMPLETE:
@@ -327,7 +316,7 @@ static int ble_scan_event_cb(struct ble_gap_event *event, void *arg) {
 }
 
 void ble_scan_start(void *arg) {
-    if (scanning || esp_timer_get_time() < PAX_SCAN_INTERVAL_US) {
+    if (scanning) {
         return;
     }
 
@@ -351,6 +340,34 @@ void ble_scan_start(void *arg) {
     }
 
     scanning = true;
+}
+
+// Periodic pax tick: closes the clock-aligned window, then starts a scan.
+// Waits for a valid wall clock (NTP, or RTC kept across soft reset) so windows
+// map to real hours; no scans before that since nothing could be published anyway.
+void ble_pax_tick(void *arg) {
+    if (scanning) {
+        return;
+    }
+
+    time_t now = time(NULL);
+    if (now < PAX_CLOCK_VALID_EPOCH) {
+        return;
+    }
+
+    time_t window = now - (now % PAX_REPORT_INTERVAL_SEC);
+
+    if (ble_device_list.count_begin_time == 0) {
+        ble_device_list.count_begin_time = window;
+    } else if (window != ble_device_list.count_begin_time) {
+        if (ble_device_list.count > 0) {
+            ble_pax_report_handler(ble_device_list.count);
+        }
+        ble_device_list.count = 0;
+        ble_device_list.count_begin_time = window;
+    }
+
+    ble_scan_start(arg);
 }
 
 // Função para parar o scan
