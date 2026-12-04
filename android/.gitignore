@@ -1,76 +1,44 @@
-# === Android/Gradle defaults ===
-
-# Build directories
-/build/
-/*/build/
-
-# Android Studio files
-.idea/
+# Gradle / build output
 .gradle/
-.local.properties
+build/
 .cxx/
 .externalNativeBuild/
 captures/
 output.json
 
-# Log and temporary files
+# Machine-specific
+local.properties
+
+# Android Studio
+.idea/
 *.iml
-*.hprof
-*.log
-*.tmp
-*.orig
-*.swp
 
-# System cache
-.DS_Store
-Thumbs.db
-
-# Kotlin files
-*.kotlin_module
-
-# NDK / CMake
-cmake-build-*/
-
-# System-generated files
-ehthumbs.db
-desktop.ini
-
-# Android package files
+# Packages (the release AAB in app/release/ is versioned)
 *.apk
-*.ap_ 
+*.ap_
 *.dex
 *.class
 
-# Cache files
-.cache/
-build/
-.idea/caches/
-.idea/libraries/
-.idea/modules.xml
-.idea/workspace.xml
-.idea/navEditor.xml
-.idea/assetWizardSettings.xml
-
-# VSCode settings (if used)
-.vscode/
-
-# Environment and credential files
+# Signing and secrets
 .env
 *.keystore
 *.jks
 
-# Gradle files
-!gradle-wrapper.jar
-.gradle/
-**/build/
+# Logs, temp and OS files
+*.log
+*.tmp
+*.orig
+*.swp
+*.hprof
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
 
-# Lint files
+# Lint, test and coverage output
 lint/intermediates/
 lint/generated/
-
-# Test and coverage output
-*.ec
 coverage/
 test-results/
 test-output/
-
+*.ec

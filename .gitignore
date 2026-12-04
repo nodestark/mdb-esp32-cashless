@@ -1,31 +1,35 @@
+# KiCad: local files, backups and fabrication output
 kicad/**/*-backups
+kicad/**/_autosave-*
+kicad/**/*-bak
 kicad/**/fp-info-cache
 kicad/**/*.lck
 kicad/**/*.kicad_prl
+kicad/**/production/
+kicad/**/pcbway_production/
+kicad/**/*.round-tracks-config
+kicad/**/analysis/
 kicad/*/*.pdf
 kicad/*/*.png
 kicad/*/*.jpg
-kicad/**/*.round-tracks-config
-kicad/**/analysis/
 
-docker/vuejs/node_modules/
-docker/vuejs/dist/
-
-**/managed_components
+# ESP-IDF
 **/build
+**/managed_components
 **/sdkconfig.old
-**/.idea/*
 
-.vscode/*
-
-.project
-
-.temp
-
-# Fabrication Toolkit output (generated, not versioned)
-pcbway_production/
+# Docker stack: secrets and runtime data
 docker/.env
+docker/vuejs/.env
 docker/volumes/db/data/
 docker/volumes/storage/
 docker/volumes/mqtt/data/
+docker/vuejs/node_modules/
+docker/vuejs/dist/
 __pycache__/
+
+# Editors
+**/.idea/*
+.vscode/*
+.project
+.temp
