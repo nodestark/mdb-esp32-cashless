@@ -13,8 +13,10 @@ local.properties
 .idea/
 *.iml
 
-# Packages (the release AAB in app/release/ is versioned)
+# Packages and release output
+release/
 *.apk
+*.aab
 *.ap_
 *.dex
 *.class
