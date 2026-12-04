@@ -2,21 +2,35 @@
   <div class="min-h-screen flex">
 
     <!-- LEFT BRAND -->
-    <div class="hidden lg:flex lg:w-1/2 bg-slate-900 text-white flex-col justify-center px-20">
+    <div class="hidden lg:flex lg:w-1/2 bg-slate-900 text-white flex-col justify-between px-20 py-12">
 
-      <h1 class="text-4xl font-bold mb-4">
-        VMflow
-      </h1>
+      <RouterLink to="/home" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition w-fit">
+        <span aria-hidden="true">←</span> Back to home
+      </RouterLink>
 
-      <p class="text-slate-400 text-lg max-w-md">
-        A platform for managing vending machines. Monitor sales,
-        devices, and telemetry in real time.
+      <div>
+        <h1 class="text-4xl font-bold mb-4">
+          VMflow
+        </h1>
+
+        <p class="text-slate-400 text-lg max-w-md">
+          A platform for managing vending machines. Monitor sales,
+          devices, and telemetry in real time.
+        </p>
+      </div>
+
+      <p class="text-xs text-slate-500">
+        Open hardware · firmware · cloud — MIT
       </p>
 
     </div>
 
     <!-- LOGIN AREA -->
-    <div class="flex flex-1 items-center justify-center bg-gray-100 px-6">
+    <div class="relative flex flex-1 items-center justify-center bg-gray-100 px-6 py-16">
+
+      <RouterLink to="/home" class="lg:hidden absolute top-5 left-6 text-sm text-gray-500 hover:text-gray-800 transition">
+        ← Back to home
+      </RouterLink>
 
       <div class="w-full max-w-md bg-white p-10 rounded-2xl shadow-lg">
 

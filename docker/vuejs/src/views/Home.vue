@@ -6,10 +6,11 @@
 
       <div>
 
-        <h1 class="text-4xl md:text-5xl font-bold leading-tight mb-6">
-          MDB Protocol for
-          <span class="text-slate-700">
-            Cashless Vending Machines
+        <h1 class="text-3xl lg:text-[2.6rem] font-bold leading-tight tracking-tight mb-6">
+          Open-source cashless<br />
+          <span class="whitespace-nowrap">
+            for
+            <span class="bg-gradient-to-r from-emerald-500 to-blue-500 bg-clip-text text-transparent">any vending machine</span>
           </span>
         </h1>
 
@@ -38,12 +39,20 @@
 
         </div>
 
+        <dl class="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div v-for="s in stats" :key="s.label" class="rounded-xl bg-white border border-gray-200 px-4 py-3">
+            <dt class="text-xs text-gray-500">{{ s.label }}</dt>
+            <dd class="font-semibold text-gray-900 text-sm whitespace-nowrap">{{ s.value }}</dd>
+          </div>
+        </dl>
+
       </div>
 
       <!-- HERO IMAGE -->
       <img
-        src="/images/Flux_Schnell_A_futuristic_vending_machine_with_bright_yellow_n_2.png"
-        class="w-full rounded-2xl shadow-xl"
+        src="/images/vending-hero.jpg"
+        alt="Futuristic vending machine"
+        class="w-full aspect-[4/3] object-cover object-[55%_center] rounded-2xl shadow-xl"
       />
 
     </section>
@@ -84,10 +93,10 @@
 
         <div class="bg-white p-6 rounded-xl shadow">
           <h3 class="font-semibold mb-2">
-            MDB Protocol
+            MDB or Pulse
           </h3>
           <p class="text-gray-600 text-sm">
-            Full implementation of the MDB protocol used by vending machines.
+            Full MDB protocol implementation, or a pulse interface for machines without MDB.
           </p>
         </div>
 
@@ -120,7 +129,7 @@
 
         <div class="bg-white p-6 rounded-xl shadow">
           <h3 class="font-semibold mb-2">
-            EVA DTS
+            EVA-DTS
           </h3>
           <p class="text-gray-600 text-sm">
             Support for telemetry and vending machine monitoring.
@@ -178,3 +187,11 @@
 
   </div>
 </template>
+<script setup>
+const stats = [
+  { label: 'Interface', value: 'MDB · Pulse' },
+  { label: 'Telemetry', value: 'EVA-DTS' },
+  { label: 'Radios',    value: 'BLE·Wi-Fi·LTE' },
+  { label: 'License',   value: 'MIT' }
+]
+</script>
