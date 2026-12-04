@@ -10,7 +10,7 @@
           Open-source cashless<br />
           <span class="whitespace-nowrap">
             for
-            <span class="bg-gradient-to-r from-emerald-500 to-blue-500 bg-clip-text text-transparent">any vending machine</span>
+            <span class="bg-gradient-to-r from-amber-600 to-orange-600 bg-clip-text text-transparent">any vending machine</span>
           </span>
         </h1>
 
