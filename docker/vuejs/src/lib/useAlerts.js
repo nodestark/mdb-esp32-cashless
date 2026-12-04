@@ -35,7 +35,7 @@ export async function startAlerts() {
 
     .on(
       'postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'machine_coils' },
+      { event: 'UPDATE', schema: 'public', table: 'coils' },
       async ({ new: coil }) => {
         if (!coil.capacity || coil.current_stock == null) return
         const pct = Math.round((coil.current_stock / coil.capacity) * 100)
@@ -52,7 +52,7 @@ export async function startAlerts() {
           : { data: null }
 
         const machineName = machine?.name ?? 'Unknown machine'
-        const productName = product?.name ?? `Coil ${coil.alias ?? coil.item_number}`
+        const productName = product?.name ?? `Coil ${coil.item_number}`
         const label = pct === 0 ? 'Empty' : `Low (${pct}%)`
 
         notify(`⚠️ ${label} — ${machineName}`, productName)

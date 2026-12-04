@@ -138,7 +138,7 @@
                     class="border-b border-gray-100"
                   >
                     <td class="py-1.5 text-gray-700 font-medium">{{ coil.machine_name }}</td>
-                    <td class="py-1.5 text-center text-gray-500">{{ coil.alias }}</td>
+                    <td class="py-1.5 text-center text-gray-500 font-mono">{{ coil.item_number ?? '—' }}</td>
                     <td class="py-1.5 text-center font-semibold" :class="coilStockClass(coil)">
                       {{ coil.current_stock }}
                     </td>
@@ -246,12 +246,12 @@ export default {
       this.loading = true
 
       const { data, error } = await supabase
-        .from('machine_coils')
-        .select('id, alias, item_number, capacity, current_stock, product_id, machine_id, products!inner(id, name, image_url, current_stock), machines!inner(id, name)')
+        .from('coils')
+        .select('id, item_number, capacity, current_stock, product_id, machine_id, products!inner(id, name, image_url, current_stock), machines!inner(id, name)')
         .not('product_id', 'is', null)
         .is('products.deleted_at', null)
         .is('machines.deleted_at', null)
-        .order('alias')
+        .order('item_number')
 
       if (!error) {
         this.coils = data.map(c => ({

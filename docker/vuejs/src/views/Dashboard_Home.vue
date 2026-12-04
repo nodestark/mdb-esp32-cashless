@@ -142,8 +142,8 @@
 
             <td class="p-4 text-gray-500">
               {{ sale.products?.name || '-' }}
-              <span v-if="sale.coil_alias" class="ml-1 px-1.5 py-0.5 rounded text-xs bg-gray-100 text-gray-500 font-mono">
-                {{ sale.coil_alias }}
+              <span v-if="sale.item_number != null" class="ml-1 px-1.5 py-0.5 rounded text-xs bg-gray-100 text-gray-500 font-mono">
+                #{{ sale.item_number }}
               </span>
             </td>
 
@@ -260,7 +260,7 @@ export default {
           created_at,
           item_price,
           channel,
-          coil_alias,
+          item_number,
           machines!sale_machine_id_fkey (name),
           products!sale_product_id_fkey (name)
         `, { count: 'exact' })
@@ -387,7 +387,7 @@ export default {
         const [machinesRes, salesRes] = await Promise.all([
           supabase
             .from('machines')
-            .select('id, name, category, monthly_rent, machine_coils(capacity, current_stock), embedded(status)')
+            .select('id, name, category, monthly_rent, coils(capacity, current_stock), embedded(status)')
             .is('deleted_at', null),
           supabase
             .from('sales')
@@ -403,7 +403,7 @@ export default {
           const revenue = mSales.reduce((s, r) => s + (r.item_price ?? 0), 0)
           const count = mSales.length
           const ticket = count > 0 ? revenue / count : 0
-          const coils = m.machine_coils ?? []
+          const coils = m.coils ?? []
           const totalStock = coils.reduce((s, c) => s + (c.current_stock ?? 0), 0)
           const totalCap = coils.reduce((s, c) => s + (c.capacity ?? 0), 0)
           const stockPct = totalCap > 0 ? Math.round((totalStock / totalCap) * 100) : null
@@ -498,7 +498,7 @@ Provide:
             created_at,
             item_price,
             channel,
-            coil_alias,
+            item_number,
             machines!sale_machine_id_fkey (name),
             products!sale_product_id_fkey (name),
             embedded!sales_embedded_id_fkey (subdomain)
@@ -523,7 +523,7 @@ Provide:
             s.machines?.name ?? '',
             s.embedded?.subdomain ?? '',
             s.products?.name ?? '',
-            s.coil_alias ?? '',
+            s.item_number ?? '',
             s.channel ?? '',
             (s.item_price ?? 0).toFixed(2)
           ])

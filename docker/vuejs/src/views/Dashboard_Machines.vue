@@ -140,13 +140,22 @@
             <span v-else class="text-gray-300 text-xs">—</span>
           </div>
           <div class="bg-gray-50 rounded-lg p-3">
-            <p class="text-xs text-gray-400 mb-1">Model</p>
-            <span class="font-medium text-gray-700 text-xs">{{ selectedBubble.machine_models?.name || '—' }}</span>
+            <p class="text-xs text-gray-400 mb-1">Coils</p>
+            <span class="font-medium text-gray-700 text-xs">{{ selectedBubble.coils?.length || '—' }}</span>
           </div>
           <div class="bg-gray-50 rounded-lg p-3">
             <p class="text-xs text-gray-400 mb-1">Category</p>
             <span class="font-medium text-gray-700 text-xs capitalize">{{ selectedBubble.category || '—' }}</span>
           </div>
+        </div>
+
+        <!-- VMC identity, reported by the device (MDB EXPANSION REQUEST ID) -->
+        <div v-if="vmcLabel(selectedBubble)" class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-gray-500 border-t border-gray-100 pt-3">
+          <span class="text-gray-400 uppercase tracking-wide">VMC</span>
+          <span class="font-medium text-gray-700">{{ vmcLabel(selectedBubble) }}</span>
+          <span v-if="selectedBubble.vmc_serial">S/N <span class="font-mono">{{ selectedBubble.vmc_serial }}</span></span>
+          <span v-if="vmcVersion(selectedBubble)">v{{ vmcVersion(selectedBubble) }}</span>
+          <span class="ml-auto text-gray-400">{{ new Date(selectedBubble.vmc_id_at).toLocaleDateString() }}</span>
         </div>
 
         <div class="flex flex-wrap gap-2">
@@ -187,7 +196,6 @@
       <thead class="bg-gray-50">
         <tr class="text-left text-gray-600">
           <th class="p-4">Name</th>
-          <th class="p-4">Model</th>
           <th class="p-4">Device</th>
           <th class="p-4">Status</th>
           <th class="p-4 w-40">Stock</th>
@@ -202,14 +210,11 @@
           :key="machine.id"
           class="border-t hover:bg-gray-50"
           >
-          <td class="p-4 space-x-2">
-
-            {{ machine.name }}
-          </td>
-
-          <td class="p-4 text-gray-500">
-            <span v-if="machine.machine_models">{{ machine.machine_models.name }}</span>
-            <span v-else class="text-gray-300">—</span>
+          <td class="p-4">
+            <div>{{ machine.name }}</div>
+            <div v-if="vmcLabel(machine)" class="text-xs text-gray-400 mt-0.5" :title="vmcTitle(machine)">
+              {{ vmcLabel(machine) }}
+            </div>
           </td>
 
           <td class="p-4 text-gray-500">
@@ -389,8 +394,9 @@
         v-for="embedded in availableEmbeddeds"
         :key="embedded.id"
         :value="embedded"
+        :class="embedded.status === 'online' ? 'text-green-600 font-medium' : ''"
       >
-        {{ embedded.subdomain }}
+        {{ embedded.subdomain }}{{ embedded.status === 'online' ? ' (online)' : '' }}
       </option>
     </select>
 
@@ -404,7 +410,7 @@
       </button>
 
       <button
-        :disabled="availableEmbeddeds.length === 0"
+        :disabled="!selectedEmbedded"
         @click="linkEmbedded"
         class="px-3 py-1 bg-green-600 text-white rounded disabled:opacity-40"
       >
@@ -417,50 +423,6 @@
 
 </div>
 
-<!-- LINK MODEL MODAL -->
-
-<div
-  v-if="showModelDialog"
-  class="fixed inset-0 bg-black/40 flex items-center justify-center"
->
-  <div class="bg-white p-6 rounded-xl w-96">
-
-    <h2 class="text-lg font-semibold mb-4">
-      Link Model
-    </h2>
-
-    <select
-      v-model="selectedModelId"
-      class="w-full border rounded p-2 mb-4"
-    >
-      <option disabled value="">Select a model</option>
-      <option
-        v-for="model in machineModels"
-        :key="model.id"
-        :value="model.id"
-      >
-        {{ model.name }}
-      </option>
-    </select>
-
-    <div class="flex justify-end gap-2">
-      <button
-        @click="showModelDialog = false"
-        class="px-3 py-1 border rounded"
-      >
-        Cancel
-      </button>
-
-      <button
-        @click="linkModel"
-        class="px-3 py-1 bg-green-600 text-white rounded"
-      >
-        Link
-      </button>
-    </div>
-
-  </div>
-</div>
 
 <!-- SEND CREDIT MODAL -->
 
@@ -508,153 +470,14 @@
 
 </div>
 
-<!-- COILS MODAL -->
-
-<div
-  v-if="showCoilsModal"
-  class="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
->
-  <div class="bg-white rounded-xl w-full max-w-3xl mx-4 flex flex-col max-h-[80vh]">
-
-    <!-- HEADER -->
-    <div class="p-5 border-b flex justify-between items-center">
-      <div>
-        <h2 class="text-lg font-semibold text-gray-800">Coils</h2>
-        <p class="text-sm text-gray-500">{{ selectedMachine?.name }}</p>
-      </div>
-      <button @click="showCoilsModal = false" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
-    </div>
-
-    <!-- BODY -->
-    <div class="overflow-y-auto flex-1">
-
-      <!-- LOADING -->
-      <div v-if="loadingCoils" class="p-8 text-center text-gray-500 text-sm">
-        Loading coils...
-      </div>
-
-      <!-- EMPTY -->
-      <div v-else-if="coils.length === 0" class="p-8 text-center text-gray-400 text-sm">
-        No coils configured for this machine.<br>Link a model first to generate coils automatically.
-      </div>
-
-      <!-- TABLE -->
-      <table v-else class="w-full text-sm">
-
-        <thead class="bg-gray-50 sticky top-0">
-          <tr class="text-left text-gray-600">
-            <th class="p-4 w-12">#</th>
-            <th class="p-4">Slot</th>
-            <th class="p-4">Product</th>
-            <th class="p-4 w-32">Price</th>
-            <th class="p-4 w-36 text-center">Stock</th>
-            <th class="p-4 w-20 text-center">Refill</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          <tr
-            v-for="coil in coils"
-            :key="coil.id"
-            class="border-t hover:bg-gray-50"
-          >
-
-            <td class="p-4 text-gray-400 font-mono">
-              {{ coil.item_number ?? '-' }}
-            </td>
-
-            <td class="p-4 font-medium text-gray-700">
-              {{ coil.alias || '-' }}
-            </td>
-
-            <td class="p-4">
-              <select
-                v-model="coil.selectedProductId"
-                @change="onProductChange(coil)"
-                class="w-full border rounded px-2 py-1 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300"
-              >
-                <option :value="null">— unassigned —</option>
-                <option
-                  v-for="product in allProducts"
-                  :key="product.id"
-                  :value="product.id"
-                >
-                  {{ product.name }}{{ product.deleted_at ? ' (discontinued)' : '' }}
-                </option>
-              </select>
-            </td>
-
-            <td class="p-4">
-              <input
-                v-model.number="coil.selectedItemPrice"
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="Price"
-                class="w-full border rounded px-2 py-1 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-300"
-              />
-            </td>
-
-            <td class="p-4 text-center">
-              <div class="flex flex-col items-center gap-1">
-                <span :class="stockBadgeClass(coil)" class="text-xs font-semibold px-2 py-0.5 rounded-full">
-                  {{ coil.current_stock ?? 0 }} / {{ coil.capacity ?? 0 }}
-                </span>
-                <div class="w-24 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                  <div
-                    :class="stockBarClass(coil)"
-                    :style="{ width: stockPct(coil) + '%' }"
-                    class="h-full rounded-full transition-all"
-                  />
-                </div>
-              </div>
-            </td>
-
-            <td class="p-4 text-center">
-              <button
-                @click="refillCoil(coil)"
-                :disabled="coil.current_stock === coil.capacity"
-                class="px-2 py-1 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded transition disabled:opacity-30"
-              >
-                Refill
-              </button>
-            </td>
-
-          </tr>
-        </tbody>
-
-      </table>
-
-    </div>
-
-    <!-- FOOTER -->
-    <div class="p-4 border-t flex justify-between items-center">
-      <button
-        :disabled="coils.length === 0"
-        @click="refillAll"
-        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm rounded transition disabled:opacity-40"
-      >
-        Refill All
-      </button>
-      <div class="flex gap-2">
-        <button
-          @click="showCoilsModal = false"
-          class="px-4 py-2 border rounded text-sm text-gray-600 hover:bg-gray-50 transition"
-        >
-          Cancel
-        </button>
-        <button
-          :disabled="savingCoils || coils.length === 0"
-          @click="saveCoils"
-          class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm rounded transition disabled:opacity-40"
-        >
-          {{ savingCoils ? 'Saving...' : 'Save' }}
-        </button>
-      </div>
-    </div>
-
-  </div>
-</div>
+<CoilsModal
+  :open="showCoilsModal"
+  :machine="selectedMachine"
+  :machines="machines"
+  @close="showCoilsModal = false"
+  @saved="loadMachines"
+  @toast="showToast"
+/>
 
 <!-- INSIGHT MODAL -->
 
@@ -896,10 +719,6 @@
         class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
       >Link Device</button>
       <button
-        @click.stop="openModelDialog(machine); openMenuId = null"
-        class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-      >Link Model</button>
-      <button
         @click.stop="openCoilsModal(machine); openMenuId = null"
         class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
       >Coils</button>
@@ -946,10 +765,11 @@ import { supabase } from "@/lib/supabase"
 import { lowStockThreshold } from "@/lib/settings"
 import { currency, currencySymbol } from "@/lib/currency"
 import ConfirmModal from "@/components/ConfirmModal.vue"
+import CoilsModal from "@/components/CoilsModal.vue"
 
 export default {
 
-  components: { ConfirmModal },
+  components: { ConfirmModal, CoilsModal },
 
   data() {
     return {
@@ -988,17 +808,10 @@ export default {
 
       creditAmount: null,
 
-      showModelDialog: false,
-      selectedModelId: null,
-      machineModels: [],
 
       loadingMachines: false,
 
       showCoilsModal: false,
-      loadingCoils: false,
-      savingCoils: false,
-      coils: [],
-      allProducts: [],
 
       toast: null,
       openMenuId: null,
@@ -1068,11 +881,32 @@ export default {
     },
 
     machineHasCoils(machine) {
-      return machine.machine_coils?.length > 0
+      return machine.coils?.length > 0
+    },
+
+    vmcLabel(m) {
+      return [m.vmc_manufacturer, m.vmc_model].filter(Boolean).join(' · ')
+    },
+
+    // Spec says packed BCD ("0102" = 1.02); some VMCs send two ASCII digits
+    // instead ("3032" = bytes '0','2').
+    vmcVersion(m) {
+      const v = m.vmc_sw_version
+      if (!v) return ''
+      const ascii = v.match(/^3(\d)3(\d)$/)
+      return ascii ? ascii[1] + ascii[2] : v
+    },
+
+    vmcTitle(m) {
+      return [
+        m.vmc_serial && `S/N ${m.vmc_serial}`,
+        this.vmcVersion(m) && `v${this.vmcVersion(m)}`,
+        m.vmc_id_at && `reported ${new Date(m.vmc_id_at).toLocaleString()}`
+      ].filter(Boolean).join(' · ')
     },
 
     machinePct(machine) {
-      const coils = machine.machine_coils ?? []
+      const coils = machine.coils ?? []
       const totalStock = coils.reduce((s, c) => s + (c.current_stock ?? 0), 0)
       const totalCap   = coils.reduce((s, c) => s + (c.capacity ?? 0), 0)
       if (!totalCap) return 0
@@ -1099,7 +933,7 @@ export default {
 
       const { data, error } = await supabase
         .from("machines")
-        .select(`*, machine_models(name), embedded(id, subdomain, status), machine_coils(capacity, current_stock)`)
+        .select(`*, embedded(id, subdomain, status), coils(capacity, current_stock)`)
         .is("deleted_at", null)
 
       if (error) {
@@ -1178,11 +1012,12 @@ export default {
 
     async openLinkModal(machine) {
       this.selectedMachine = machine
+      this.selectedEmbedded = null
       this.showLinkModal = true
 
       const { data, error } = await supabase
         .from("embedded")
-        .select("id, subdomain")
+        .select("id, subdomain, status")
         .is("machine_id", null)
 
       if (error) {
@@ -1190,7 +1025,11 @@ export default {
         return
       }
 
-      this.availableEmbeddeds = data
+      // Online first, then by subdomain (numeric-aware).
+      this.availableEmbeddeds = (data ?? []).sort((a, b) =>
+        (b.status === 'online') - (a.status === 'online') ||
+        String(a.subdomain).localeCompare(String(b.subdomain), undefined, { numeric: true })
+      )
     },
 
     async linkEmbedded() {
@@ -1265,164 +1104,22 @@ export default {
       setTimeout(() => { this.qrCopied = false }, 2000)
     },
 
-    async openModelDialog(machine) {
+    openCoilsModal(machine) {
       this.selectedMachine = machine
-      this.selectedModelId = machine.model_id || null
-
-      if (!this.machineModels.length) {
-        await this.fetchModels()
-      }
-
-      this.showModelDialog = true
-    },
-
-    async fetchModels() {
-      const { data, error } = await supabase
-        .from("machine_models")
-        .select("id, name")
-        .is("deleted_at", null)
-        .order("name", { ascending: true })
-
-      if (error) {
-        console.error("Failed to load models:", error)
-        return
-      }
-
-      this.machineModels = data
-    },
-
-    async linkModel() {
-      if (!this.selectedMachine || !this.selectedModelId) return
-
-      const { error } = await supabase
-        .from("machines")
-        .update({ model_id: this.selectedModelId })
-        .eq("id", this.selectedMachine.id)
-
-      if (error) {
-        console.error("Failed to link model:", error)
-        return
-      }
-
-      this.selectedMachine.model_id = this.selectedModelId
-      this.showModelDialog = false
-    },
-
-    async openCoilsModal(machine) {
-      this.selectedMachine = machine
-      this.coils = []
       this.showCoilsModal = true
-
-      if (this.allProducts.length === 0) {
-        await this.fetchAllProducts()
-      }
-      await this.loadCoils(machine.id)
     },
 
-    async loadCoils(machineId) {
-      this.loadingCoils = true
 
-      const { data, error } = await supabase
-        .from("machine_coils")
-        .select("id, item_number, alias, capacity, current_stock, product_id, item_price")
-        .eq("machine_id", machineId)
-        .order("item_number")
 
-      if (error) {
-        console.error("Failed to load coils:", error)
-      } else {
-        this.coils = data.map(c => {
-          const product = c.product_id
-            ? this.allProducts.find(p => p.id === c.product_id)
-            : null
-          return {
-            ...c,
-            selectedProductId: c.product_id ?? null,
-            selectedItemPrice: c.item_price ?? product?.price ?? null
-          }
-        })
-      }
 
-      this.loadingCoils = false
-    },
 
-    async fetchAllProducts() {
-      const { data, error } = await supabase
-        .from("products")
-        .select("id, name, price, current_stock, deleted_at")
-        .order("deleted_at", { ascending: true, nullsFirst: true })
-        .order("name")
 
-      if (!error) this.allProducts = data ?? []
-    },
 
-    onProductChange(coil) {
-      const product = this.allProducts.find(p => p.id === coil.selectedProductId)
-      coil.selectedItemPrice = product?.price ?? null
-    },
 
-    stockPct(coil) {
-      if (!coil.capacity) return 0
-      return Math.round(((coil.current_stock ?? 0) / coil.capacity) * 100)
-    },
 
-    stockBadgeClass(coil) {
-      const pct = this.stockPct(coil)
-      const t = lowStockThreshold.value
-      if (pct === 0)    return 'bg-red-100 text-red-700'
-      if (pct <= t)     return 'bg-orange-100 text-orange-700'
-      if (pct <= t * 2) return 'bg-yellow-100 text-yellow-700'
-      return 'bg-green-100 text-green-700'
-    },
 
-    stockBarClass(coil) {
-      const pct = this.stockPct(coil)
-      const t = lowStockThreshold.value
-      if (pct === 0)    return 'bg-red-500'
-      if (pct <= t)     return 'bg-orange-400'
-      if (pct <= t * 2) return 'bg-yellow-400'
-      return 'bg-green-500'
-    },
 
-    async refillCoil(coil) {
-      const { error } = await supabase
-        .from("machine_coils")
-        .update({ current_stock: coil.capacity })
-        .eq("id", coil.id)
 
-      if (error) {
-        console.error("Failed to refill coil:", error)
-        return
-      }
-
-      coil.current_stock = coil.capacity
-      this.showToast(`Coil ${coil.alias || coil.item_number} refilled`)
-    },
-
-    async refillAll() {
-      const toRefill = this.coils.filter(c => c.current_stock !== c.capacity && c.capacity)
-
-      const updates = toRefill.map(c =>
-        supabase.from("machine_coils").update({ current_stock: c.capacity }).eq("id", c.id)
-      )
-
-      const results = await Promise.all(updates)
-      const failed = results.filter(r => r.error)
-
-      if (failed.length) {
-        console.error("Some coils failed to refill:", failed)
-        return
-      }
-
-      this.coils.forEach(c => { if (c.capacity) c.current_stock = c.capacity })
-
-      await supabase
-        .from("machines")
-        .update({ refilled_at: new Date().toISOString() })
-        .eq("id", this.selectedMachine.id)
-
-      this.showToast("All coils refilled")
-    },
 
     closeInsight() {
       if (this.insightAbort) {
@@ -1463,8 +1160,8 @@ export default {
             .eq('machine_id', machine.id)
             .gte('created_at', since.toISOString()),
           supabase
-            .from('machine_coils')
-            .select('alias, capacity, current_stock, item_price, products(name)')
+            .from('coils')
+            .select('item_number, capacity, current_stock, item_price, products(name)')
             .eq('machine_id', machine.id),
           supabase
             .from('metrics')
@@ -1649,7 +1346,7 @@ Provide 3 to 5 concise and actionable insights about this machine's performance,
         since.setDate(since.getDate() - 7)
 
         const [machinesRes, salesRes] = await Promise.all([
-          supabase.from('machines').select('id, name, location_name, address, category, refilled_at, machine_coils(product_id, alias, capacity, current_stock, products(name))').is('deleted_at', null),
+          supabase.from('machines').select('id, name, location_name, address, category, refilled_at, coils(product_id, item_number, capacity, current_stock, products(name))').is('deleted_at', null),
           supabase.from('sales').select('machine_id, product_id').gte('created_at', since.toISOString())
         ])
 
@@ -1659,7 +1356,7 @@ Provide 3 to 5 concise and actionable insights about this machine's performance,
         const lang = navigator.language || 'en'
 
         const machineLines = machines.map(m => {
-          const coils = m.machine_coils ?? []
+          const coils = m.coils ?? []
           const totalStock = coils.reduce((s, c) => s + (c.current_stock ?? 0), 0)
           const totalCap = coils.reduce((s, c) => s + (c.capacity ?? 0), 0)
           const stockPct = totalCap > 0 ? Math.round((totalStock / totalCap) * 100) : 0
@@ -1675,7 +1372,7 @@ Provide 3 to 5 concise and actionable insights about this machine's performance,
 
           const coilLines = coils.map(c => {
             const sold = salesByProduct[c.product_id] ?? 0
-            return `    • ${c.alias ?? '?'} — ${c.products?.name ?? 'unassigned'} | stock: ${c.current_stock ?? 0}/${c.capacity ?? 0} | sold last 7d: ${sold}`
+            return `    • #${c.item_number ?? '?'} — ${c.products?.name ?? 'unassigned'} | stock: ${c.current_stock ?? 0}/${c.capacity ?? 0} | sold last 7d: ${sold}`
           }).join('\n')
 
           return `
@@ -1764,32 +1461,6 @@ Instructions:
       }
       return map[cat] ?? 'bg-slate-100 text-slate-600'
     },
-
-    async saveCoils() {
-      this.savingCoils = true
-
-      try {
-        for (const coil of this.coils) {
-          const { data: updated, error } = await supabase
-            .from("machine_coils")
-            .update({
-              product_id: coil.selectedProductId ?? null,
-              item_price: coil.selectedItemPrice ?? null
-            })
-            .eq("id", coil.id)
-            .select("id")
-
-          if (error) throw error
-          if (!updated?.length) throw new Error(`Failed to update slot "${coil.alias || coil.id}"`)
-        }
-        this.showCoilsModal = false
-      } catch (err) {
-        console.error("Failed to save coils:", err)
-        alert("Failed to save coils: " + err.message)
-      } finally {
-        this.savingCoils = false
-      }
-    }
 
   }
 

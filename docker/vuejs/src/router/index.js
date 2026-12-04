@@ -14,7 +14,6 @@ const routes = [
     children: [
       { path: '',               component: () => import('@/views/Dashboard_Home.vue'),         name: 'Home' },
       { path: 'machines',       component: () => import('@/views/Dashboard_Machines.vue'),     name: 'Machines' },
-      { path: 'machine-models', component: () => import('@/views/Dashboard_MachineModels.vue'),name: 'Machine Models' },
       { path: 'products',       component: () => import('@/views/Dashboard_Products.vue'),     name: 'Products' },
       { path: 'settings',       component: () => import('@/views/Dashboard_Settings.vue'),     name: 'Settings' },
       { path: 'metrics',        component: () => import('@/views/Dashboard_Metrics.vue'),      name: 'Metrics' },

@@ -556,7 +556,7 @@ async function generateProductsDiagnosis() {
         .select('product_id, item_price, products(name)')
         .gte('created_at', since.toISOString()),
       supabase
-        .from('machine_coils')
+        .from('coils')
         .select('product_id, current_stock, capacity')
     ])
 

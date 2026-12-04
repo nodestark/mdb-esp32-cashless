@@ -345,6 +345,11 @@ services:
       - ./volumes/db/pooler.sql:/docker-entrypoint-initdb.d/migrations/99-pooler.sql:Z
       # Application schema (tables: embedded, machines, sales, credentials, etc.)
       - ./supabase/migrations/20260718000000_schema_dump.sql:/docker-entrypoint-initdb.d/migrations/zz-10-vmflow-schema.sql:Z
+      - ./supabase/migrations/20261204000000_drop_machine_models.sql:/docker-entrypoint-initdb.d/migrations/zz-11-drop-machine-models.sql:Z
+      - ./supabase/migrations/20261204010000_coils_autocreate.sql:/docker-entrypoint-initdb.d/migrations/zz-12-coils-autocreate.sql:Z
+      - ./supabase/migrations/20261204020000_coils_backfill_from_sales.sql:/docker-entrypoint-initdb.d/migrations/zz-13-coils-backfill.sql:Z
+      - ./supabase/migrations/20261204030000_drop_coil_alias.sql:/docker-entrypoint-initdb.d/migrations/zz-14-drop-coil-alias.sql:Z
+      - ./supabase/migrations/20261204040000_machines_vmc_id.sql:/docker-entrypoint-initdb.d/migrations/zz-15-machines-vmc-id.sql:Z
       # Use named volume to persist pgsodium decryption key between restarts
       - db-config:/etc/postgresql-custom
     healthcheck:

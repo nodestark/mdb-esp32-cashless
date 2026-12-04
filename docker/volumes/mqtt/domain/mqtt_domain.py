@@ -61,10 +61,11 @@ def _seen_before(sig: str) -> bool:
     return False
 
 
-def verify_signed_line(passkey: str, line: str, tag: str = ""):
+def verify_signed_line(passkey: str, line: str, tag: str = "", fresh: bool = True):
     """Verify "<fields...>:<ts>:<hmac_hex>". Returns the list of leading fields
     (everything before <ts>) if the HMAC is valid, <ts> is fresh and the message
-    was not seen before, else None (reason is logged)."""
+    was not seen before, else None (reason is logged). fresh=False skips the
+    <ts> window, for idempotent reports a device may send before its clock syncs."""
     idx = line.rfind(":")
     if idx < 0:
         return _reject(tag, "malformed", line)
@@ -83,9 +84,9 @@ def verify_signed_line(passkey: str, line: str, tag: str = ""):
     except ValueError:
         return _reject(tag, "bad_ts", line)
     dt = int(time.time()) - ts
-    if abs(dt) > FRESHNESS_SEC:
+    if fresh and abs(dt) > FRESHNESS_SEC:
         return _reject(tag, "stale", line, f"dt={dt}s")
-    if dt > 10:
+    if fresh and dt > 10:
         count(f"{tag.split('/')[1]}.late")
 
     if _seen_before(sig):
@@ -150,7 +151,7 @@ def on_message(client, userdata, msg):
 
 
 def handle_message(msg):
-        match = re.match(r"^domain.vmflow.xyz/(\d+)/(sale|status|paxcounter|vend_fail|vend_success)$", msg.topic)
+        match = re.match(r"^domain.vmflow.xyz/(\d+)/(sale|status|paxcounter|vend_fail|vend_success|vmc_id)$", msg.topic)
         if match:
             domain_id = int(match.group(1))
             event_type = match.group(2)
@@ -270,6 +271,33 @@ def handle_message(msg):
 
                     supabase.table("sales").update({"item_number": item_number, "status": "success"}) \
                         .eq("id", sale.data[0]["id"]).eq("status", "pending").execute()
+
+            # VMC identity from MDB EXPANSION REQUEST ID, sent on VMC setup:
+            # "<manufacturer>:<serial>:<model>:<sw version BCD>:<ts>:<hmac>". Often
+            # before the clock syncs, and harmless to replay, so no freshness check.
+            if event_type == "vmc_id":
+                embedded = get_embedded(domain_id, "passkey, machine_id", tag)
+                if not embedded:
+                    return
+
+                fields = verify_signed_line(embedded["passkey"], line, tag, fresh=False)
+                if fields and len(fields) == 4:
+                    manufacturer, serial, model, sw_version = (f.strip() for f in fields)
+                    count("vmc_id.ok")
+                    log.info("[%s] vmc manufacturer=%s serial=%s model=%s sw=%s", tag, manufacturer, serial, model, sw_version)
+
+                    if not embedded["machine_id"]:
+                        count("vmc_id.no_machine")
+                        return
+                    # Blank fields (some VMCs send only spaces) never erase a known value.
+                    update = {k: v for k, v in {
+                        "vmc_manufacturer": manufacturer,
+                        "vmc_serial":       serial,
+                        "vmc_model":        model,
+                        "vmc_sw_version":   sw_version,
+                    }.items() if v}
+                    update["vmc_id_at"] = datetime.now(timezone.utc).isoformat()
+                    supabase.table("machines").update(update).eq("id", embedded["machine_id"]).execute()
 
             if event_type == "vend_fail":
                 embedded = get_embedded(domain_id, "passkey, id, machine_id", tag)

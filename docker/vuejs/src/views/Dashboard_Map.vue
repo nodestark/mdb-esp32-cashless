@@ -67,7 +67,7 @@ const noLocationMachines = computed(() =>
 )
 
 function machinePct(machine) {
-  const coils = machine.machine_coils ?? []
+  const coils = machine.coils ?? []
   const stock = coils.reduce((s, c) => s + (c.current_stock ?? 0), 0)
   const cap   = coils.reduce((s, c) => s + (c.capacity ?? 0), 0)
   return cap > 0 ? Math.round((stock / cap) * 100) : null
@@ -186,7 +186,7 @@ async function load() {
   const [{ data: mData }, { data: sData }] = await Promise.all([
     supabase
       .from('machines')
-      .select('id, name, lat, lng, embedded(status), machine_coils(capacity, current_stock)')
+      .select('id, name, lat, lng, embedded(status), coils(capacity, current_stock)')
       .is('deleted_at', null),
     supabase
       .from('sales')
