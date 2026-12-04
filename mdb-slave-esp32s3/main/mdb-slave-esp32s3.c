@@ -294,7 +294,7 @@ void mdb_cashless_task(void *pvParameters) {
 			xEventGroupClearBits(xLedEventGroup, BIT_STATUS_MDB);
 			xEventGroupSetBits(xLedEventGroup, BIT_STATUS_TRIGGER);
 
-			ESP_LOGI( TAG, "RESET");
+			ESP_LOGD(TAG, "mdb: reset");
 			break;
 		}
 		case SETUP: {
@@ -319,7 +319,7 @@ void mdb_cashless_task(void *pvParameters) {
 				mdb_payload[7] = 0b00001001;
 				available_tx = 8;
 
-				ESP_LOGI( TAG, "CONFIG_DATA");
+				ESP_LOGD(TAG, "mdb: setup config");
 				break;
 			}
 			case MAX_MIN_PRICES: {
@@ -331,7 +331,7 @@ void mdb_cashless_task(void *pvParameters) {
 
 				if (read_9(NULL) != checksum) continue;
 
-				ESP_LOGI( TAG, "MAX_MIN_PRICES");
+				ESP_LOGD(TAG, "mdb: setup max/min prices");
 				break;
 			}
 			}
@@ -419,8 +419,8 @@ void mdb_cashless_task(void *pvParameters) {
 
 				if(funds_available && (funds_available != 0xffff)){
 					if (item_price <= funds_available) {
-                        funds_available -= item_price;
-                        vend_approved_todo = true;
+						funds_available -= item_price;
+						vend_approved_todo = true;
 					} else {
 						vend_denied_todo = true;
 					}
@@ -430,7 +430,7 @@ void mdb_cashless_task(void *pvParameters) {
 				ble_encode_with_passkey(0x0a, item_price, item_number, 0, payload);
 				ble_notify_send((char*) payload, sizeof(payload));
 
-				ESP_LOGI( TAG, "VEND_REQUEST");
+				ESP_LOGD(TAG, "mdb: vend request item=%u price=%u", item_number, item_price);
 				break;
 			}
 			case VEND_CANCEL: {
@@ -473,7 +473,7 @@ void mdb_cashless_task(void *pvParameters) {
 				}
 				session_seq = 0;
 
-				ESP_LOGI( TAG, "VEND_SUCCESS");
+				ESP_LOGD(TAG, "mdb: vend success item=%u", item_number);
 				break;
 			}
 			case VEND_FAILURE: {
@@ -489,14 +489,14 @@ void mdb_cashless_task(void *pvParameters) {
 				// 1/100 units. (Was "<raw price>,<item>[,<seq>]:<ts>" with an unscaled price.)
 				uint32_t price_wire = TO_SCALE_FACTOR( FROM_SCALE_FACTOR(item_price, CONFIG_MDB_SCALE_FACTOR, CONFIG_MDB_DECIMAL_PLACES), 1, 2);
 
-                char topic[64], msg[80], line[176];
-                if (session_seq)
-                    snprintf(msg, sizeof(msg), "%lu:%u:%lu:%lld", (unsigned long) price_wire, item_number, (unsigned long) session_seq, (long long) time(NULL));
-                else
-                    snprintf(msg, sizeof(msg), "%lu:%u:%lld", (unsigned long) price_wire, item_number, (long long) time(NULL));
-                rpc_sign_text(msg, line, sizeof(line));
-                snprintf(topic, sizeof(topic), "domain.vmflow.xyz/%s/vend_fail", my_subdomain);
-                esp_mqtt_client_enqueue(mqtt_client, topic, line, 0, 1, 0, 1);
+				char topic[64], msg[80], line[176];
+				if (session_seq)
+					snprintf(msg, sizeof(msg), "%lu:%u:%lu:%lld", (unsigned long) price_wire, item_number, (unsigned long) session_seq, (long long) time(NULL));
+				else
+					snprintf(msg, sizeof(msg), "%lu:%u:%lld", (unsigned long) price_wire, item_number, (long long) time(NULL));
+				rpc_sign_text(msg, line, sizeof(line));
+				snprintf(topic, sizeof(topic), "domain.vmflow.xyz/%s/vend_fail", my_subdomain);
+				esp_mqtt_client_enqueue(mqtt_client, topic, line, 0, 1, 0, 1);
 
 				break;
 			}
@@ -511,7 +511,7 @@ void mdb_cashless_task(void *pvParameters) {
 				ble_encode_with_passkey(0x0d, item_price, item_number, 0, payload);
 				ble_notify_send((char*) payload, sizeof(payload));
 
-				ESP_LOGI( TAG, "SESSION_COMPLETE");
+				ESP_LOGD(TAG, "mdb: session complete");
 				break;
 			}
 			case CASH_SALE: {
@@ -529,7 +529,7 @@ void mdb_cashless_task(void *pvParameters) {
 				snprintf(topic, sizeof(topic), "domain.vmflow.xyz/%s/sale", my_subdomain);
 				esp_mqtt_client_enqueue(mqtt_client, topic, line, 0, 1, 0, 1);
 
-				ESP_LOGI( TAG, "CASH_SALE");
+				ESP_LOGD(TAG, "mdb: cash sale item=%u price=%u", item_number, item_price);
 				break;
 			}
 			}
@@ -563,7 +563,7 @@ void mdb_cashless_task(void *pvParameters) {
 				mdb_payload[ 0 ] = 0x08;
 				available_tx = 1;
 
-				ESP_LOGI( TAG, "READER_CANCEL");
+				ESP_LOGD(TAG, "mdb: reader cancel");
 				break;
 			}
 			}
@@ -573,22 +573,46 @@ void mdb_cashless_task(void *pvParameters) {
 		case EXPANSION: {
 			switch (read_9(&checksum)) {
 			case REQUEST_ID: {
-				for(uint8_t x= 0; x < 29; x++) read_9(&checksum);
+				// VMC ID (7.4.18): manufacturer[3], serial[12], model[12] ASCII; version[2] BCD
+				uint8_t vmc_id[29];
+				for(uint8_t x= 0; x < 29; x++) vmc_id[x] = (uint8_t) read_9(&checksum);
 
 				if (read_9(NULL) != checksum) continue;
 
-				mdb_payload[ 0 ] = 0x09;
+				mdb_payload[ 0 ] = 0x09;						// PERIPHERAL ID (7.4.4)
 
-				memcpy( &mdb_payload[1], "VMF", 3);
-				memcpy( &mdb_payload[4], "            ", 12);
-				memcpy( &mdb_payload[16], "            ", 12);
-				mdb_payload[28] = 0x00;
+				memcpy( &mdb_payload[1], "VMF", 3);				// manufacturer
+				memcpy( &mdb_payload[4], "000000000001", 12);	// serial number
+				memcpy( &mdb_payload[16], "MDB-ESP32S3 ", 12);	// model number
+				mdb_payload[28] = 0x01;							// software version 1.3 (BCD)
 				mdb_payload[29] = 0x03;
 
-				available_tx = 30;
+				write_payload_9(mdb_payload, 30);	// reply before the MQTT work
 
-				ESP_LOGI( TAG, "REQUEST_ID");
-				break;
+				// Publish "<manufacturer>:<serial>:<model>:<version>:<ts>", signed
+				char vmc_field[3][13];
+				const uint8_t field_off[3] = { 0, 3, 15 }, field_len[3] = { 3, 12, 12 };
+				for (uint8_t f = 0; f < 3; f++) {
+					uint8_t n = 0;
+					for (uint8_t x = 0; x < field_len[f]; x++) {
+						uint8_t c = vmc_id[field_off[f] + x];
+						if (c > ' ' && c < 0x7f && c != ':') vmc_field[f][n++] = c;
+						else if (c == ' ' && n) vmc_field[f][n++] = c;
+					}
+					while (n && vmc_field[f][n - 1] == ' ') n--;
+					vmc_field[f][n] = 0;
+				}
+
+				char topic[64], msg[80], line[160];
+				snprintf(msg, sizeof(msg), "%s:%s:%s:%02x%02x:%lld", vmc_field[0], vmc_field[1], vmc_field[2],
+						vmc_id[27], vmc_id[28], (long long) time(NULL));
+				rpc_sign_text(msg, line, sizeof(line));
+
+				snprintf(topic, sizeof(topic), "domain.vmflow.xyz/%s/vmc_id", my_subdomain);
+				esp_mqtt_client_enqueue(mqtt_client, topic, line, 0, 1, 0, 1);
+
+				ESP_LOGD(TAG, "mdb: vmc id %s", msg);
+				continue;	// already replied
 			}
 			}
 
@@ -741,7 +765,7 @@ void ble_event_handler(char *ble_payload) {
 
             xEventGroupSetBits(xLedEventGroup, BIT_STATUS_DOMAIN | BIT_STATUS_TRIGGER);
 
-			ESP_LOGI( TAG, "HOST= %s", myhost);
+			ESP_LOGI(TAG, "config: host=%s", myhost);
 		}
 		nvs_close(handle);
 		break;
@@ -759,7 +783,7 @@ void ble_event_handler(char *ble_payload) {
 
             xEventGroupSetBits(xLedEventGroup, BIT_STATUS_PSSKEY | BIT_STATUS_TRIGGER);
 
-			ESP_LOGI( TAG, "PASSKEY= %s", my_passkey);
+			ESP_LOGD(TAG, "config: passkey=%s", my_passkey);
 		}
 		nvs_close(handle);
 
@@ -775,22 +799,22 @@ void ble_event_handler(char *ble_payload) {
 
         esp_err_t err = ble_decode_with_passkey(&ap_price, &ap_item, &ap_seq, (uint8_t*) ble_payload);
         if (err != ESP_OK) {
-            ESP_LOGW(TAG, "BLE approve rejected: %s", err == ESP_ERR_TIMEOUT ? "stale ts" : "bad HMAC");
+            ESP_LOGW(TAG, "ble: approve rejected: %s", err == ESP_ERR_TIMEOUT ? "stale ts" : "bad hmac");
             break;
         }
         if (machine_state != VEND_STATE) {
-            ESP_LOGW(TAG, "BLE approve rejected: no vend request pending");
+            ESP_LOGW(TAG, "ble: approve rejected: no vend request pending");
             break;
         }
         // Bound to the vend request it answers: an approval for a cheaper item
         // cannot release this one.
         if (ap_price != pending_vend_price || ap_item != pending_vend_item) {
-            ESP_LOGW(TAG, "BLE approve rejected: price/item %u/%u != request %u/%u", ap_price, ap_item, pending_vend_price, pending_vend_item);
+            ESP_LOGW(TAG, "ble: approve rejected: price/item %u/%u != request %u/%u", ap_price, ap_item, pending_vend_price, pending_vend_item);
             break;
         }
         // Single use: each approval carries its own sales.seq.
         if (ap_seq == 0 || ap_seq <= last_credit_seq) {
-            ESP_LOGW(TAG, "BLE approve rejected: replayed seq %lu (last %lu)", (unsigned long) ap_seq, (unsigned long) last_credit_seq);
+            ESP_LOGW(TAG, "ble: approve rejected: replayed seq=%lu last=%lu", (unsigned long) ap_seq, (unsigned long) last_credit_seq);
             break;
         }
         last_credit_seq = ap_seq;
@@ -798,7 +822,7 @@ void ble_event_handler(char *ble_payload) {
         // The vend result of a BLE sale is reported by the app, not over MQTT.
         vend_approved_todo = true;
 
-        ESP_LOGI(TAG, "BLE approve: seq %lu", (unsigned long) ap_seq);
+        ESP_LOGI(TAG, "ble: approve seq=%lu", (unsigned long) ap_seq);
         break;
     }
     case 0x04:
@@ -815,7 +839,7 @@ void ble_event_handler(char *ble_payload) {
 		strcpy((char*) wifi_config.sta.ssid, ble_payload + 1);
 		esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
 
-	    ESP_LOGI( TAG, "SSID= %s", wifi_config.sta.ssid);
+		ESP_LOGI(TAG, "wifi: ssid=%s", wifi_config.sta.ssid);
         break;
     }
     case 0x07: {
@@ -827,7 +851,7 @@ void ble_event_handler(char *ble_payload) {
 
 		esp_wifi_connect();
 
-	    ESP_LOGI( TAG, "PASSWORD= %s", wifi_config.sta.password);
+		ESP_LOGD(TAG, "wifi: password=%s", wifi_config.sta.password);
 		break;
     }
 	}
@@ -853,11 +877,11 @@ static void ota_task(void *arg) {
 
 	esp_err_t err = esp_https_ota(&ota_cfg);
 	if (err == ESP_OK) {
-		ESP_LOGW(TAG, "OTA success, rebooting into new image");
+		ESP_LOGW(TAG, "ota: success, rebooting");
 		vTaskDelay(pdMS_TO_TICKS(1000));
 		esp_restart();
 	} else {
-		ESP_LOGE(TAG, "OTA failed: %s", esp_err_to_name(err));
+		ESP_LOGE(TAG, "ota: failed: %s", esp_err_to_name(err));
 		vTaskDelete(NULL);
 	}
 }
@@ -915,17 +939,17 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 	case MQTT_EVENT_SUBSCRIBED: {
 		char sub_topic[64];
 		snprintf(sub_topic, sizeof(sub_topic), "%s.vmflow.xyz/#", my_subdomain);
-		ESP_LOGI(TAG, "mqtt subscribed: %s", sub_topic);
+		ESP_LOGI(TAG, "mqtt: subscribed %s", sub_topic);
 		break;
 	}
 	case MQTT_EVENT_UNSUBSCRIBED:
 		break;
 	case MQTT_EVENT_PUBLISHED:
-		ESP_LOGI(TAG, "MQTT published msg_id=%d", event->msg_id);
+		ESP_LOGI(TAG, "mqtt: published msg_id=%d", event->msg_id);
 		break;
 	case MQTT_EVENT_DATA:
 
-	    ESP_LOGI(TAG, "MQTT data topic=%.*s len=%d data=%.*s", event->topic_len, event->topic, event->data_len, event->data_len, event->data);
+	    ESP_LOGI(TAG, "mqtt: data topic=%.*s len=%d data=%.*s", event->topic_len, event->topic, event->data_len, event->data_len, event->data);
 
 		if (event->topic_len > 4 && strncmp(event->topic + event->topic_len - 4, "/rpc", 4) == 0) {
 			// Wire format "<cmd>:<args>:<ts>:<hmac>".
@@ -940,20 +964,20 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 			snprintf(hmac, sizeof(hmac), "%.*s", len - prefix_len - 1, last_colon + 1);
 
 			if (!rpc_verify_hmac(event->data, prefix_len, hmac)) {
-				ESP_LOGW(TAG, "RPC rejected: bad HMAC");
+				ESP_LOGW(TAG, "rpc: rejected: bad hmac");
 				break;
 			}
 
 			char cmd[32], args[64];
 			unsigned int ts;
 			if (sscanf(event->data, "%31[^:]:%63[^:]:%u", cmd, args, &ts) != 3) {
-				ESP_LOGW(TAG, "RPC rejected: malformed");
+				ESP_LOGW(TAG, "rpc: rejected: malformed");
 				break;
 			}
 
 			long dt = (long) (time(NULL) - (time_t) ts);
 			if (labs(dt) > RPC_FRESHNESS_SEC) {
-				ESP_LOGW(TAG, "RPC rejected: stale ts (dt=%ld)", dt);
+				ESP_LOGW(TAG, "rpc: rejected: stale ts dt=%ld", dt);
 				break;
 			}
 
@@ -964,10 +988,10 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 
 			if (strcmp(cmd, "dex") == 0) {
 				request_telemetry_data(NULL);
-				ESP_LOGI(TAG, "RPC dex request started");
+				ESP_LOGI(TAG, "rpc: dex started");
 			} else if (strcmp(cmd, "info") == 0) {
 				rpc_publish_info();
-				ESP_LOGI(TAG, "RPC info published");
+				ESP_LOGI(TAG, "rpc: info published");
 			} else if (strcmp(cmd, "credit") == 0 && has_args) {
 				// args = "<amount>[,<seq>]"
 				char *rest = NULL;
@@ -975,7 +999,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 				uint32_t seq = (rest && *rest == ',') ? (uint32_t) strtoul(rest + 1, NULL, 10) : 0;
 
 				if (seq && seq <= last_credit_seq) {
-					ESP_LOGW(TAG, "RPC credit rejected: replayed seq %lu (last %lu)", (unsigned long) seq, (unsigned long) last_credit_seq);
+					ESP_LOGW(TAG, "rpc: credit rejected: replayed seq=%lu last=%lu", (unsigned long) seq, (unsigned long) last_credit_seq);
 					break;
 				}
 				if (seq) {
@@ -992,26 +1016,26 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 				xEventGroupSetBits(xLedEventGroup, BIT_STATUS_BUZZER | BIT_STATUS_TRIGGER);
 
                 esp_mqtt_client_enqueue(mqtt_client, topic_confirm, "ok", 0, 1, 0, 1);
-				ESP_LOGI( TAG, "RPC credit: Amount= %f", FROM_SCALE_FACTOR(funds_available, CONFIG_MDB_SCALE_FACTOR, CONFIG_MDB_DECIMAL_PLACES) );
+				ESP_LOGI(TAG, "rpc: credit amount=%.2f", FROM_SCALE_FACTOR(funds_available, CONFIG_MDB_SCALE_FACTOR, CONFIG_MDB_DECIMAL_PLACES));
 			} else if (strcmp(cmd, "oos") == 0) {
 				out_of_sequence_todo = true;
 
                 esp_mqtt_client_enqueue(mqtt_client, topic_confirm, "ok", 0, 1, 0, 1);
-				ESP_LOGI(TAG, "RPC out-of-sequence queued");
+				ESP_LOGI(TAG, "rpc: out-of-sequence queued");
 			} else if (strcmp(cmd, "echo") == 0) {
 				char topic[64], buf[24];
 				snprintf(topic, sizeof(topic), "domain.vmflow.xyz/%s/rpc/echo", my_subdomain);
 				snprintf(buf, sizeof(buf), "%u", ts);
 				esp_mqtt_client_enqueue(mqtt_client, topic, buf, 0, 0, 0, 1);
-				ESP_LOGI(TAG, "RPC echo");
+				ESP_LOGI(TAG, "rpc: echo");
 			} else if (strcmp(cmd, "buzzer") == 0) {
 				xEventGroupSetBits(xLedEventGroup, BIT_STATUS_BUZZER | BIT_STATUS_TRIGGER);
 
                 esp_mqtt_client_enqueue(mqtt_client, topic_confirm, "ok", 0, 1, 0, 1);
-				ESP_LOGI(TAG, "RPC buzzer triggered");
+				ESP_LOGI(TAG, "rpc: buzzer");
 			} else if (strcmp(cmd, "restart") == 0) {
                 esp_mqtt_client_publish(mqtt_client, topic_confirm, "ok", 0, 1, 0);
-				ESP_LOGW(TAG, "RPC restart requested");
+				ESP_LOGW(TAG, "rpc: restart");
 
 				vTaskDelay(pdMS_TO_TICKS(500));
 				esp_restart();
@@ -1024,23 +1048,23 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 					snprintf(ota_url, sizeof(ota_url), "https://github.com/nodestark/mdb-esp32-cashless/releases/latest/download/mdb-slave-esp32s3.bin");
 
                 esp_mqtt_client_enqueue(mqtt_client, topic_confirm, "ok", 0, 1, 0, 1);
-				ESP_LOGW(TAG, "RPC ota: %s", ota_url);
+				ESP_LOGW(TAG, "rpc: ota url=%s", ota_url);
 				xTaskCreate(ota_task, "ota_task", 8192, ota_url, 5, NULL);
 			} else {
-				ESP_LOGW(TAG, "RPC unknown command: %s", cmd);
+				ESP_LOGW(TAG, "rpc: unknown command %s", cmd);
 			}
 		}
 
 		break;
 	case MQTT_EVENT_ERROR:
 	    if (event->error_handle->error_type == MQTT_ERROR_TYPE_TCP_TRANSPORT) {
-	        ESP_LOGE(TAG, "MQTT TCP error: errno=%d", event->error_handle->esp_transport_sock_errno);
+	        ESP_LOGE(TAG, "mqtt: tcp error errno=%d", event->error_handle->esp_transport_sock_errno);
 	    } else if (event->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED) {
-	        ESP_LOGE(TAG, "MQTT connection refused: 0x%x", event->error_handle->connect_return_code);
+	        ESP_LOGE(TAG, "mqtt: connection refused code=0x%x", event->error_handle->connect_return_code);
 	    }
 		break;
 	default:
-	    ESP_LOGI( TAG, "Other event id: %d", event->event_id);
+	    ESP_LOGI(TAG, "mqtt: event id=%d", event->event_id);
 		break;
 	}
 }
@@ -1050,20 +1074,20 @@ static void ip_event_handler(void *arg, esp_event_base_t event_base, int32_t eve
         case IP_EVENT_PPP_GOT_IP: {
             ip_event_got_ip_t *event = (ip_event_got_ip_t *) event_data;
             snprintf(s_ip_ppp, sizeof(s_ip_ppp), IPSTR, IP2STR(&event->ip_info.ip));
-            ESP_LOGI(TAG, "ppp got IP: %s", s_ip_ppp);
+            ESP_LOGI(TAG, "ppp: got ip %s", s_ip_ppp);
             xEventGroupSetBits(xInternetEventGroup, BIT_PPP_GOT_IP);
             break;
         }
         case IP_EVENT_PPP_LOST_IP:
             s_ip_ppp[0] = '\0';
-            ESP_LOGW(TAG, "ppp lost IP, restarting sim7080g_task");
+            ESP_LOGW(TAG, "ppp: lost ip, restarting modem task");
             xEventGroupClearBits(xInternetEventGroup, BIT_PPP_GOT_IP);
             xEventGroupSetBits(xInternetEventGroup, BIT_PPP_LOST_IP);
             break;
         case IP_EVENT_STA_GOT_IP: {
             ip_event_got_ip_t *event = (ip_event_got_ip_t *) event_data;
             snprintf(s_ip_wifi, sizeof(s_ip_wifi), IPSTR, IP2STR(&event->ip_info.ip));
-            ESP_LOGI(TAG, "wifi got IP: %s", s_ip_wifi);
+            ESP_LOGI(TAG, "wifi: got ip %s", s_ip_wifi);
             xEventGroupSetBits(xInternetEventGroup, BIT_STA_GOT_IP);
             break;
         }
@@ -1071,7 +1095,7 @@ static void ip_event_handler(void *arg, esp_event_base_t event_base, int32_t eve
             s_ip_wifi[0] = '\0';
             xEventGroupClearBits(xInternetEventGroup, BIT_STA_GOT_IP);
             xEventGroupSetBits(xInternetEventGroup, BIT_STA_LOST_IP);
-            ESP_LOGW(TAG, "wifi lost IP");
+            ESP_LOGW(TAG, "wifi: lost ip");
             break;
     }
 }
@@ -1085,7 +1109,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
         wifi_backoff_ms = WIFI_BACKOFF_MIN_MS;   // reset na conexão
         break;
     case WIFI_EVENT_STA_DISCONNECTED:
-        ESP_LOGW(TAG, "WiFi disconnected, retry in %lu ms", wifi_backoff_ms);
+        ESP_LOGW(TAG, "wifi: disconnected, retry in %lu ms", wifi_backoff_ms);
         esp_timer_start_once(wifi_retry_timer, (uint64_t) wifi_backoff_ms * 1000);
         wifi_backoff_ms *= 2;
         if (wifi_backoff_ms > WIFI_BACKOFF_MAX_MS) wifi_backoff_ms = WIFI_BACKOFF_MAX_MS;
@@ -1098,7 +1122,7 @@ static void sim7080g_pulse_power(void) {
     vTaskDelay(pdMS_TO_TICKS(1200));
     gpio_set_level(PIN_SIM7080G_PWR, 0);
 
-    ESP_LOGI(TAG, "waiting for SIM7080G boot...");
+    ESP_LOGI(TAG, "modem: waiting for boot");
     vTaskDelay(pdMS_TO_TICKS(5000));
 }
 
@@ -1108,13 +1132,13 @@ static esp_err_t sim7080g_wait_registered(esp_modem_dce_t *dce) {
         memset(resp, 0, sizeof(resp));
         esp_modem_at(dce, "AT+CEREG?", resp, 3000);
         if (strstr(resp, ",1") || strstr(resp, ",5")) {
-            ESP_LOGI(TAG, "registered: %s", resp);
+            ESP_LOGI(TAG, "modem: registered %s", resp);
             return ESP_OK;
         }
-        ESP_LOGW(TAG, "not registered: %s", resp);
+        ESP_LOGW(TAG, "modem: not registered %s", resp);
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
-    ESP_LOGE(TAG, "registration timeout");
+    ESP_LOGE(TAG, "modem: registration timeout");
 
     return ESP_ERR_TIMEOUT;
 }
@@ -1176,15 +1200,15 @@ static void sim7080g_task(void *pvParameters) {
                 ret = esp_modem_sync(dce);
             }
         } else {
-            ESP_LOGI(TAG, "modem already on");
+            ESP_LOGI(TAG, "modem: already on");
             esp_modem_at(dce, "AT+CFUN=1,1", NULL, 3000);
             vTaskDelay(pdMS_TO_TICKS(8000));
         }
 
         if (ret != ESP_OK) {
-            ESP_LOGE(TAG, "modem not found, skip PPP");
+            ESP_LOGE(TAG, "modem: not found, skipping ppp");
         } else {
-            ESP_LOGI(TAG, "modem ok");
+            ESP_LOGI(TAG, "modem: ok");
 
             esp_modem_at(dce, "AT+CNMP=38", NULL, 3000);
             esp_modem_at(dce, "AT+CMNB=" STRINGIFY(CONFIG_SIM7080G_CMNB), NULL, 3000);
