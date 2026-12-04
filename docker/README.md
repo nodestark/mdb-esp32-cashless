@@ -109,4 +109,4 @@ docker run --rm -v "$PWD/volumes:/v" alpine rm -rf /v/db/data /v/storage /v/mqtt
 | Sign-up returns `Error sending confirmation email` | SMTP is not configured. Use `--profile dev` locally, or set `SMTP_*` |
 | Dashboard talks to `supabase.vmflow.xyz` instead of your server | It was built without the build args. Rebuild with `$C up -d --build dashboard` |
 
-The database schema is `supabase/migrations/20260718000000_schema_dump.sql`. It only runs when `volumes/db/data` is empty. Apply later schema changes to an existing database with `psql`.
+The database schema is a single file, `supabase/migrations/20261204000000_schema.sql`: a schema-only dump of production. It only runs when `volumes/db/data` is empty. Apply later schema changes to an existing database with `psql -U supabase_admin`, then refresh that file with the `pg_dump` command written at its top.
