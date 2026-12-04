@@ -32,15 +32,15 @@ All MQTT messages are signed: `"<cmd>:<args>:<ts>:<hmac_hex>"` (`<args>` is `-` 
 | Command | Action |
 |---------|--------|
 | `dex:-` | trigger an on-demand DEX/telemetry read |
-| `info:-` | publish device snapshot JSON on `.../rpc/info` |
+| `info:-` | publish device snapshot JSON on `domain.vmflow.xyz/<sub>/rpc/info` |
 | `credit:<amount>[,<seq>]` | grant credit (amount scaled to 1/100 units); `<seq>` = `sales.seq`, echoed in `vend_success`/`vend_fail` |
 | `oos:-` | send MDB "command out of sequence" to the VMC |
 | `echo:-` | reply `<ts>` on `.../rpc/echo` (liveness + RTT probe) |
 | `buzzer:-` | 1 s beep |
-| `restart:-` | ack on `.../rpc/restart`, then reboot |
+| `restart:-` | ack on `.../rpc/confirm`, then reboot |
 | `ota:<tag>` | pull app image from a GitHub release (`ota:-` = latest, or a tag like `firmware-v1.3.12`), then reboot |
 
-**Outbound** — signed `"<fields>:<ts>:<hmac_hex>"`:
+**Outbound** — topic `domain.vmflow.xyz/<sub>/<event>`, signed `"<fields>:<ts>:<hmac_hex>"`:
 
 | Topic | Payload |
 |-------|---------|
@@ -48,6 +48,9 @@ All MQTT messages are signed: `"<cmd>:<args>:<ts>:<hmac_hex>"` (`<args>` is `-` 
 | `.../vend_success` | `<price>:<item>[:<seq>]:<ts>:<hmac>` (remote-credit vend done) |
 | `.../vend_fail` | `<price>:<item>[:<seq>]:<ts>:<hmac>` (remote-credit vend failed) |
 | `.../paxcounter` | `<count>:<ts>:<hmac>` (hourly, only when count > 0) |
+| `.../vmc_id` | `<manufacturer>:<serial>:<model>:<version>:<ts>:<hmac>` (VMC identity, on MDB EXPANSION REQUEST ID) |
+| `.../rpc/confirm` | `ok`, unsigned, after `credit`, `oos`, `buzzer`, `restart`, `ota` |
+| `.../rpc/dex` | DEX/DDCMP telemetry read by `dex:-` |
 | `.../status` | retained, unsigned: `online,<reset_reason>,<fw version>` on connect; `offline` (LWT) |
 
 **BLE wire payload (phone app)** — 19 bytes:
@@ -109,5 +112,4 @@ Under **VMflow →**:
 | `main/mdb-slave-esp32s3.c` | MDB state machine, Wi-Fi/modem bring-up, MQTT RPC, OTA, app entry |
 | `main/nimble.c` / `nimble.h` | BLE (NimBLE) provisioning, credit, PAX counter |
 | `main/eva-dts.c` | EVA DTS DEX/DDCMP telemetry |
-| `main/rpc_auth.c` / `rpc_auth.h` | HMAC-SHA256 signing & verification for RPC and BLE |
-</content>
+| `main/rpc-auth.c` / `rpc-auth.h` | HMAC-SHA256 signing & verification for RPC and BLE |

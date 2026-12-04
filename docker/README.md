@@ -75,7 +75,7 @@ Devices currently connect to `mqtt.vmflow.xyz` (hard-coded in the firmware). To 
 | `auth`, `rest`, `realtime`, `storage`, `imgproxy`, `meta`, `functions`, `studio` | Supabase services | none |
 | `bootstrap` | One-shot. Creates the `product-images` bucket and its policies, and the realtime publication | none |
 | `broker` | Mosquitto | `1883`, `9001` |
-| `domain` | Bridges MQTT device events (`status`, `sale`, `vend_*`, `paxcounter`) into the database | none |
+| `domain` | Bridges MQTT device events (`status`, `sale`, `vend_*`, `paxcounter`, `vmc_id`) into the database | none |
 | `dashboard` | Vue SPA served by nginx (`docker-compose.vuejs.yml`) | `5173` |
 | `mail` | Mailpit, `dev` profile only | `8025` |
 | `dashboard-dev` | Vite dev server with hot reload, `dev` profile only | `5174` |

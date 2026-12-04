@@ -25,7 +25,7 @@ IoT telemetry app for managing vending machine devices via Bluetooth and MQTT. C
 
 - **Target SDK**: 36
 - **Min SDK**: 24 (Android 7.0+)
-- **Java**: 11
+- **Java**: 11 source level; building needs **JDK 17** (Android Gradle Plugin 8.10)
 - **Package**: `xyz.vmflow.target`
 
 ## Build
@@ -36,11 +36,11 @@ cd android
 # Debug APK
 ./gradlew assembleDebug
 
-# Release (AAB + APK)
+# Release APK
 ./gradlew assembleRelease
 
-# Run tests
-./gradlew test
+# Release AAB (Google Play)
+./gradlew bundleRelease
 ```
 
 ## Stack
