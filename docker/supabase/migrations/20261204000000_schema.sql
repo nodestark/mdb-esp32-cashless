@@ -662,28 +662,32 @@ CREATE POLICY insert_policy ON public.coils FOR INSERT TO authenticated WITH CHE
 -- Name: embedded insert_policy; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY insert_policy ON public.embedded FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY insert_policy ON public.embedded FOR INSERT TO authenticated WITH CHECK ((owner_id = auth.uid()));
 
 
 --
 -- Name: machines insert_policy; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY insert_policy ON public.machines FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY insert_policy ON public.machines FOR INSERT TO authenticated WITH CHECK ((owner_id = auth.uid()));
 
 
 --
 -- Name: products insert_policy; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY insert_policy ON public.products FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY insert_policy ON public.products FOR INSERT TO authenticated WITH CHECK ((owner_id = auth.uid()));
 
 
 --
 -- Name: sales insert_policy; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY insert_policy ON public.sales FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY insert_policy ON public.sales FOR INSERT TO authenticated WITH CHECK (((owner_id = auth.uid()) AND ((machine_id IS NULL) OR (EXISTS ( SELECT 1
+   FROM public.machines m
+  WHERE ((m.id = sales.machine_id) AND (m.owner_id = auth.uid()))))) AND (EXISTS ( SELECT 1
+   FROM public.embedded e
+  WHERE ((e.id = sales.embedded_id) AND (e.owner_id = auth.uid()))))));
 
 
 --
