@@ -60,6 +60,7 @@ Broker host: `mqtt.vmflow.xyz`. (`<subdomain>.vmflow.xyz` is the **topic prefix*
   "last_sale_price": 150,
   "last_sale_item": 3,
   "last_vend_success_time": 1730000000,
+  "vmc_feature_level": 3,
   "vend_fail_count": 0
 }
 ```

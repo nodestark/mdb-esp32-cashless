@@ -190,6 +190,8 @@ uint16_t last_sale_item = 0;
 
 time_t   last_vend_success_time = 0;
 
+uint8_t vmc_feature_level = 0;
+
 static char s_ip_wifi[16] = "";
 static char s_ip_ppp[16]  = "";
 
@@ -300,7 +302,7 @@ void mdb_cashless_task(void *pvParameters) {
 		case SETUP: {
 			switch (read_9(&checksum)) {
 			case CONFIG_DATA: {
-				uint8_t vmc_feature_level = read_9(&checksum);
+				vmc_feature_level = read_9(&checksum);
 				uint8_t vmc_columns_on_display = read_9(&checksum);
 				uint8_t vmc_rows_on_display = read_9(&checksum);
 				uint8_t vmc_display_info = read_9(&checksum);
@@ -895,7 +897,7 @@ static void rpc_publish_info(void) {
 		"{\"version\":\"%s\",\"uptime_s\":%lld,"
 		"\"free_heap\":%lu,\"min_free_heap\":%lu,\"machine_state\":%d,"
 		"\"last_sale_price\":%u,\"last_sale_item\":%u,"
-		"\"last_vend_success_time\":%lld,"
+		"\"last_vend_success_time\":%lld,\"vmc_feature_level\":%u,"
 		"\"ip_wifi\":\"%s\",\"ip_ppp\":\"%s\"}",
 		app->version,
 		(long long) (esp_timer_get_time() / 1000000),
@@ -903,7 +905,7 @@ static void rpc_publish_info(void) {
 		(unsigned long) esp_get_minimum_free_heap_size(),
 		(int) machine_state,
 		last_sale_price, last_sale_item,
-		(long long) last_vend_success_time,
+		(long long) last_vend_success_time, vmc_feature_level,
 		s_ip_wifi, s_ip_ppp);
 
 	snprintf(topic, sizeof(topic), "domain.vmflow.xyz/%s/rpc/info", my_subdomain);
