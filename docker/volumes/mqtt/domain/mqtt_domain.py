@@ -241,10 +241,14 @@ def handle_message(msg):
                 fields = verify_signed_line(embedded["passkey"], line, tag)
                 if fields and len(fields) in (2, 3):
                     item_number = int(fields[1])
+                    # The pending row holds the credit sent (credit_amount); item_price
+                    # becomes what the vended product actually cost.
+                    vend = {"item_number": item_number, "status": "success",
+                            "item_price": from_scale_factor(int(fields[0]), 1, 2)}
 
                     if len(fields) == 3:
                         # 'failed' too: a retry in the same session can still vend.
-                        updated = supabase.table("sales").update({"item_number": item_number, "status": "success"}) \
+                        updated = supabase.table("sales").update(vend) \
                             .eq("seq", int(fields[2])).eq("embedded_id", embedded["id"]) \
                             .in_("status", ["pending", "failed"]).execute()
                         if not updated.data:
@@ -269,7 +273,7 @@ def handle_message(msg):
                     count("vend_success.ok")
                     log.info("[%s] legacy match item=%s", tag, item_number)
 
-                    supabase.table("sales").update({"item_number": item_number, "status": "success"}) \
+                    supabase.table("sales").update(vend) \
                         .eq("id", sale.data[0]["id"]).eq("status", "pending").execute()
 
             # VMC identity from MDB EXPANSION REQUEST ID, sent on VMC setup:

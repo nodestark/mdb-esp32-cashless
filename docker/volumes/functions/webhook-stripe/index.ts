@@ -72,6 +72,7 @@ Deno.serve(async (req) => {
           embedded_id: embeddedData.id,
           machine_id:  machineId,
           item_price:  amount,
+          credit_amount: amount,
           channel:     'mqtt',
           status:      'pending',
           owner_id:    operatorId,

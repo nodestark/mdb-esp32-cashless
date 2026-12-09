@@ -48,7 +48,7 @@ serveLogged("send-credit", async (req, ctx) => {
         const itemPrice = Math.round(toScaleFactor(amount, 1, 2))
         ctx.price = itemPrice;
 
-        const { data: saleData, error: saleError } = await supabase.from("sales").insert([{ embedded_id: embedded.id, machine_id: embedded.machine_id ?? null, item_price: fromScaleFactor(itemPrice, 1, 2), channel: "mqtt", status: "pending" }]).select("id, seq").single()
+        const { data: saleData, error: saleError } = await supabase.from("sales").insert([{ embedded_id: embedded.id, machine_id: embedded.machine_id ?? null, item_price: fromScaleFactor(itemPrice, 1, 2), credit_amount: fromScaleFactor(itemPrice, 1, 2), channel: "mqtt", status: "pending" }]).select("id, seq").single()
         if (saleError || !saleData) throw new Error(`sales insert: ${saleError?.message ?? "no row"}`);
         ctx.seq = saleData.seq;
 

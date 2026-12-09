@@ -407,8 +407,23 @@ CREATE TABLE public.sales (
     lat double precision,
     lng double precision,
     seq bigint NOT NULL,
-    status public.sale_status DEFAULT 'success'::public.sale_status
+    status public.sale_status DEFAULT 'success'::public.sale_status,
+    credit_amount double precision
 );
+
+
+--
+-- Name: COLUMN sales.item_price; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales.item_price IS 'Price of the product actually vended.';
+
+
+--
+-- Name: COLUMN sales.credit_amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sales.credit_amount IS 'Credit sent to the machine (mqtt/ble); NULL for cash.';
 
 
 --

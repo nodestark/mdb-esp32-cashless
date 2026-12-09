@@ -64,6 +64,7 @@ serveLogged("request-credit", async (req, ctx) => {
             machine_id:  embeddedData[0].machine_id ?? null,
             item_number: itemNumber,
             item_price:  fromScaleFactor(itemPrice, 1, 2),
+            credit_amount: fromScaleFactor(itemPrice, 1, 2),
             channel:     "ble",
             lat:         (body.lat !== undefined ? body.lat : null),
             lng:         (body.lng !== undefined ? body.lng : null) }]).select("id, seq").single()
