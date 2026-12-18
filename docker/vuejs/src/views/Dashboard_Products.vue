@@ -607,9 +607,10 @@ Provide:
         'Authorization': `Bearer ${cred.value}`
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'gpt-6-luna',
         messages: [{ role: 'user', content: prompt }],
-        temperature: 0.7
+        reasoning_effort: 'none',
+        max_completion_tokens: 1500
       }),
       signal: abort.signal
     })

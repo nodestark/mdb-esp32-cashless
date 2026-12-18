@@ -1227,9 +1227,10 @@ Provide 3 to 5 concise and actionable insights about this machine's performance,
             'Authorization': `Bearer ${cred.value}`
           },
           body: JSON.stringify({
-            model: 'gpt-4o-mini',
+            model: 'gpt-6-luna',
             messages: [{ role: 'user', content: prompt }],
-            temperature: 0.7
+            reasoning_effort: 'none',
+            max_completion_tokens: 1500
           }),
           signal: abort.signal
         })
@@ -1396,7 +1397,7 @@ Instructions:
         const res = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cred.value}` },
-          body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: prompt }], temperature: 0.5 }),
+          body: JSON.stringify({ model: 'gpt-6-luna', messages: [{ role: 'user', content: prompt }], reasoning_effort: 'none', max_completion_tokens: 1500 }),
           signal: abort.signal
         })
 
