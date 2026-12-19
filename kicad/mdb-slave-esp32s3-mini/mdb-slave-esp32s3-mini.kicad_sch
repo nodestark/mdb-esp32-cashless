@@ -10734,7 +10734,7 @@
 		(at 29.21 99.06 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom no)
+		(in_bom yes)
 		(on_board yes)
 		(dnp no)
 		(fields_autoplaced yes)
@@ -12220,7 +12220,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC#" "C22727"
+		(property "LCSC#" "C370211"
 			(at 29.21 118.11 0)
 			(effects
 				(font

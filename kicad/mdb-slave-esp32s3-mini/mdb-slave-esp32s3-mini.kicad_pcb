@@ -5252,7 +5252,7 @@
 		(path "/b02b8fea-f0e7-4bb2-a20a-0f220b005636")
 		(sheetname "/")
 		(sheetfile "mdb-slave-esp32s3-mini.kicad_sch")
-		(attr smd exclude_from_bom)
+		(attr smd)
 		(fp_line
 			(start -0.14 1.7)
 			(end 0.14 1.7)
@@ -8421,7 +8421,7 @@
 				)
 			)
 		)
-		(property "LCSC#" "C22727"
+		(property "LCSC#" "C370211"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")

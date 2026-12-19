@@ -11790,7 +11790,7 @@
 				)
 			)
 		)
-		(property "LCSC#" "C6119849"
+		(property "LCSC#" "C696901"
 			(at 0 0 270)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -14043,7 +14043,7 @@
 				)
 			)
 		)
-		(property "LCSC#" "C6119849"
+		(property "LCSC#" "C696901"
 			(at 0 0 90)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -19838,7 +19838,7 @@
 				)
 			)
 		)
-		(property "LCSC#" "C6119849"
+		(property "LCSC#" "C696901"
 			(at 0 0 0)
 			(unlocked yes)
 			(layer "F.Fab")

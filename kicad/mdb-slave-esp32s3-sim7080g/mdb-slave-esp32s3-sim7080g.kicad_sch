@@ -15455,7 +15455,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC#" "C6119849"
+		(property "LCSC#" "C696901"
 			(at 265.43 264.16 90)
 			(effects
 				(font
@@ -17605,7 +17605,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC#" "C6119849"
+		(property "LCSC#" "C696901"
 			(at 63.5 128.27 90)
 			(effects
 				(font
@@ -20808,7 +20808,7 @@
 				(hide yes)
 			)
 		)
-		(property "LCSC#" "C6119849"
+		(property "LCSC#" "C696901"
 			(at 196.85 54.61 90)
 			(effects
 				(font
