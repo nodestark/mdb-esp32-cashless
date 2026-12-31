@@ -122,6 +122,27 @@ curl -X POST 'https://supabase.vmflow.xyz/functions/v1/x402-vend' \
 
 **Operator payouts:** [vmflow-spraay](https://github.com/plagtech/vmflow-spraay) — automated multi-party revenue splits for VMflow sales, settled as one batch transaction on Base (non-custodial, MIT).
 
+### 💸 Pay with Nano (XNO)
+
+[Nano](https://nano.org) is a feeless coin whose payments are final in about a second, which suits a vending machine: no processor, no facilitator, no webhook. The operator's address is public, so `nano-vend` reads a Nano node to see whether the payment arrived, and the money goes straight to the operator's own wallet. Operator setup: add a `credentials` row with key `nano_pay_to` and your `nano_` address. Prices follow your `currency` credential (default USD) at the current XNO rate.
+
+```bash
+# 1. Get a quote (returns 402 + address, exact amount and a nano: URI for a QR code)
+curl -X POST 'https://supabase.vmflow.xyz/functions/v1/nano-vend' \
+-H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlLWRlbW8iLCJpYXQiOjE2NDE3NjkyMDAsImV4cCI6MTc5OTUzNTYwMH0.VGEEIztVo-do9cy_Qw2-2sF8bSONckhX71Nvtwj15X4" \
+-H "Content-Type: application/json" \
+-d '{ "subdomain":51,"amount":1.50 }'
+
+# 2. Pay exactly amount_raw to address from any Nano wallet, then send the quote back to vend
+#    (402 "Payment not found yet" means: retry in a second or two)
+curl -X POST 'https://supabase.vmflow.xyz/functions/v1/nano-vend' \
+-H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlLWRlbW8iLCJpYXQiOjE2NDE3NjkyMDAsImV4cCI6MTc5OTUzNTYwMH0.VGEEIztVo-do9cy_Qw2-2sF8bSONckhX71Nvtwj15X4" \
+-H "Content-Type: application/json" \
+-d '{ "subdomain":51,"amount":1.50,"quote":"<quote from step 1>" }'
+```
+
+Each quote is the price plus a tiny random amount (at most 0.0001 XNO), so the amount tells payments apart; the quote is signed with the machine's passkey and stays payable for 10 minutes. The sale's id is taken from the paying block, so one payment can never credit a machine twice. Optional env: `NANO_RPC_URL` (any node, a public one by default), `NANO_RATE_URL`, `NANO_QUOTE_TTL_S`.
+
 ### 3️⃣ View Sales
 
 ```bash
